@@ -1320,10 +1320,24 @@
     });
   }
 
+  // 네트워크·CORS 실패(fetch TypeError)를 사용자가 읽을 수 있는 메시지로 바꿉니다.
+  function netFail(){
+    var e = new Error('구글 시트에 연결하지 못했습니다. 네트워크를 확인하고, 계속되면 Apps Script 배포 액세스를 「모든 사용자」로 확인하세요.');
+    e.code = 'NETWORK';
+    return e;
+  }
+
+  function guard(promise){
+    return promise.catch(function(err){
+      if (err && err.code) throw err;
+      throw netFail();
+    });
+  }
+
   function apiGet(action){
     var url = GAS_URL + '?action=' + encodeURIComponent(action) +
               '&pin=' + encodeURIComponent(currentPin);
-    return fetch(url, { method: 'GET', redirect: 'follow', cache: 'no-store' }).then(readJson);
+    return guard(fetch(url, { method: 'GET', redirect: 'follow', cache: 'no-store' }).then(readJson));
   }
 
   // 본문을 text/plain 으로 보내 CORS preflight(OPTIONS)를 피한다.
@@ -1334,13 +1348,13 @@
         if (Object.prototype.hasOwnProperty.call(payload, k)) body[k] = payload[k];
       }
     }
-    return fetch(GAS_URL, {
+    return guard(fetch(GAS_URL, {
       method: 'POST',
       redirect: 'follow',
       cache: 'no-store',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify(body)
-    }).then(readJson);
+    }).then(readJson));
   }
 
   // 화면에서 쓰는 호출 이름 → API
