@@ -224,6 +224,8 @@
   .pc-sub{font-size:12px;color:var(--muted);margin-top:2px;display:flex;gap:6px;flex-wrap:wrap;}
   .pc-sub .dot{color:var(--faint);}
   .pc-sub .wk{color:var(--accent);font-weight:700;}
+  /* 단가 × 물량 · 금액(VAT 미포함) — 카드에서 한 줄을 따로 쓴다 */
+  .pc-calc{font-size:11.5px;color:var(--muted);margin-top:4px;font-variant-numeric:tabular-nums;letter-spacing:-.01em;}
   .pc-nums{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:9px;}
   .pc-nums div{background:var(--panel2);border-radius:9px;padding:6px 8px;min-width:0;}
   .pc-nums span{display:block;font-size:10.5px;color:var(--muted);font-weight:700;}
@@ -1226,11 +1228,11 @@
       sub.appendChild(make('span', '', p.client || '거래처 없음'));
       sub.appendChild(make('span', 'dot', '·'));
       sub.appendChild(make('span', 'wk', p.work_type || '공종 없음'));
-      sub.appendChild(make('span', 'dot', '·'));
-      // 금액을 직접 고쳤든 아니든 모든 카드에 단가 × 물량과 그 금액(VAT 미포함)을 같이 보여 준다.
-      sub.appendChild(make('span', '', '단가 ' + fmtNum(p.unit_price) + ' × ' + qtyText(p) +
-        ' · ' + fmtWon(Math.round((Number(p.unit_price) || 0) * (Number(p.quantity) || 0)))));
       left.appendChild(sub);
+
+      // 금액을 직접 고쳤든 아니든 모든 카드에 단가 × 물량과 그 금액(VAT 미포함)을 같이 보여 준다.
+      left.appendChild(make('div', 'pc-calc', '단가 ' + fmtNum(p.unit_price) + ' × ' + qtyText(p) +
+        ' · ' + fmtWon(Math.round((Number(p.unit_price) || 0) * (Number(p.quantity) || 0)))));
 
       var surv = make('div', 'pc-survey');
       surv.appendChild(make('span', '', '조사'));
