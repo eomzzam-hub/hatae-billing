@@ -66,6 +66,21 @@
   }
   .sync{display:inline-block;font-size:11px;color:var(--faint);margin-top:1px;}
   .sync.err{color:var(--unpaid);}
+  /* 동기화 시각 바로 우측 — 지금 접속중인 사람(ZAM 접속중 · WOO 접속중) */
+  .brandmeta{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-top:1px;}
+  .brandmeta .sync{margin-top:0;}
+  .online{display:inline-flex;align-items:baseline;gap:5px;flex-wrap:wrap;font-size:11px;font-weight:800;letter-spacing:-.01em;font-variant-numeric:tabular-nums;}
+  .online .who{
+    appearance:none;border:0;background:transparent;padding:4px 1px;margin:-4px 0;cursor:pointer;
+    font-family:inherit;font-size:11px;font-weight:800;color:var(--muted);letter-spacing:-.01em;
+  }
+  .online .who.mine{color:var(--accent);}
+  .online .who:active{opacity:.6;}
+  .online .dot{color:var(--faint);font-weight:700;}
+  .online .picknow{
+    appearance:none;border:1px dashed var(--line);background:transparent;color:var(--accent);
+    font-family:inherit;font-size:11px;font-weight:800;padding:1px 6px;border-radius:7px;cursor:pointer;
+  }
   .tools{display:flex;gap:6px;align-items:center;flex:0 0 auto;}
   .btn{
     appearance:none;border:1px solid var(--line);background:var(--panel2);color:var(--text);
@@ -78,7 +93,7 @@
   .btn.ghost{background:transparent;}
   .btn.danger{background:var(--unpaid-bg);border-color:transparent;color:var(--unpaid);}
   .btn[disabled]{opacity:.5;}
-  /* CSV 저장은 작게, 완납·+ 프로젝트는 같은 크기 */
+  /* CSV 저장은 작게, 수금완료·+ 프로젝트는 같은 크기 */
   .btn.small{font-size:11.5px;font-weight:700;padding:6px 9px;border-radius:9px;}
   .btn.eq{min-width:96px;justify-content:center;}
   .icon-btn{width:38px;padding:9px 0;justify-content:center;font-size:16px;}
@@ -378,7 +393,7 @@
   /* ---------- toast ---------- */
   .toast{
     position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom, 0px));
-    transform:translate(-50%,12px);z-index:90;
+    transform:translate(-50%,12px);z-index:130;
     background:#1b212b;color:#fff;font-size:13px;font-weight:600;
     padding:10px 16px;border-radius:999px;box-shadow:var(--shadow);
     opacity:0;pointer-events:none;transition:opacity .18s ease, transform .18s ease;
@@ -386,6 +401,20 @@
   }
   .toast.show{opacity:1;transform:translate(-50%,0);}
   @media (prefers-color-scheme:dark){ .toast{background:#e9edf3;color:#11141a;} }
+
+  /* ---------- 내 아이디 선택 ---------- */
+  .backdrop.pick{z-index:70;}
+  .pick-sheet{max-width:420px;}
+  .pickrow{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;}
+  .pickbtn{
+    flex-direction:column;align-items:center;gap:3px;padding:18px 10px;
+    background:var(--panel2);border:1px solid var(--line);border-radius:14px;
+  }
+  .pickbtn b{font-size:20px;font-weight:800;letter-spacing:.02em;}
+  .pickbtn span{font-size:11.5px;font-weight:700;color:var(--muted);}
+  .pickbtn.on{border-color:var(--accent);}
+  .pickbtn.on b{color:var(--accent);}
+  .pickbtn.on span{color:var(--accent);}
 </style>
 </head>
 <body>
@@ -409,13 +438,16 @@
   <div class="top-in">
     <div class="brand">
       <h1>하태이엔텍 수금 관리</h1>
-      <span class="sync" id="syncInfo">불러오는 중…</span>
+      <div class="brandmeta">
+        <span class="sync" id="syncInfo">불러오는 중…</span>
+        <span class="online" id="onlineInfo"></span>
+      </div>
     </div>
     <div class="tools">
       <button class="btn ghost icon-btn" id="btnLock" type="button" aria-label="잠금" title="잠금">🔒</button>
       <button class="btn ghost icon-btn" id="btnRefresh" type="button" aria-label="새로고침" title="새로고침">⟳</button>
       <button class="btn ghost small" id="btnCsv" type="button">CSV 저장</button>
-      <button class="btn eq" id="btnPaid" type="button" aria-pressed="false" title="완납된 프로젝트만 보기">완납 (0)</button>
+      <button class="btn eq" id="btnPaid" type="button" aria-pressed="false" title="수금완료된 프로젝트만 보기">수금완료 (0)</button>
       <button class="btn primary eq" id="btnAdd" type="button">+ 프로젝트</button>
     </div>
   </div>
@@ -432,6 +464,12 @@
     <label class="selwrap">
       <span>거래처</span>
       <select id="clientSel" aria-label="거래처 선택">
+        <option value="">전체</option>
+      </select>
+    </label>
+    <label class="selwrap">
+      <span>공종</span>
+      <select id="workSel" aria-label="공종 선택">
         <option value="">전체</option>
       </select>
     </label>
@@ -466,7 +504,7 @@
 
   <div id="emptyFilter" class="panelbox empty hide">
     <b>조건에 맞는 프로젝트가 없습니다</b>
-    연도·거래처나 완납 필터를 바꿔 보세요.
+    연도·거래처·공종이나 수금완료 필터를 바꿔 보세요.
     <div style="margin-top:10px;"><button class="btn" id="resetFilter" type="button">전체 보기</button></div>
   </div>
 
@@ -515,7 +553,7 @@
         <div><span>물량</span><b id="mQty">0</b></div>
         <div><span>금액</span><b id="mTotal" class="hi">0원</b><i class="calcline" id="mCalc">0 × 0</i></div>
         <div class="vatline">
-          <span>VAT포함 금액</span>
+          <span>금액(VAT포함)</span>
           <strong id="mVat">0원</strong>
         </div>
       </div>
@@ -608,12 +646,31 @@
   </div>
 </div>
 
+<div class="backdrop pick" id="userPick">
+  <div class="sheet pick-sheet" role="dialog" aria-modal="true" aria-labelledby="userPickTitle">
+    <div class="sheet-head">
+      <div style="flex:1;min-width:0;">
+        <div class="sheet-title" id="userPickTitle">내 아이디</div>
+        <div class="sheet-sub">지금 앱을 쓰는 사람의 아이디를 고르세요. 이 기기에 기억합니다.</div>
+      </div>
+      <button class="btn ghost icon-btn" id="userPickClose" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body">
+      <div class="pickrow">
+        <button class="btn pickbtn" type="button" data-user="ZAM"><b>ZAM</b><span>접속중으로 표시</span></button>
+        <button class="btn pickbtn" type="button" data-user="WOO"><b>WOO</b><span>접속중으로 표시</span></button>
+      </div>
+      <div class="fhint">고른 아이디는 이 기기에 기억되고, 상단의 내 아이디를 누르면 언제든 바꿀 수 있습니다.</div>
+    </div>
+  </div>
+</div>
+
 <script>
 (function(){
   'use strict';
 
   var STATUS = {
-    paid:    { label: '완납',     cls: 'paid' },
+    paid:    { label: '수금완료', cls: 'paid' },
     partial: { label: '부분수금', cls: 'partial' },
     unpaid:  { label: '미수금',   cls: 'unpaid' }
   };
@@ -626,6 +683,9 @@
   };
   var VAT_RATE = 1.1;
 
+  // 헤더에 접속중으로 표시하는 사람 — Code.gs 의 PRESENCE_USERS 와 같다.
+  var USERS = ['ZAM', 'WOO'];
+
   var state = {
     data: null,
     open: false,
@@ -637,9 +697,13 @@
     toastTimer: null,
     year: '',          // '' = 전체, '2026' 처럼 조사시작 연도
     client: '',        // '' = 전체 거래처
-    paidView: false,   // false = 진행중(미완납)만, true = 완납만
+    work: '',          // '' = 전체 공종, 'CCTV조사' 처럼 공종 이름
+    paidView: false,   // false = 진행중(미수금)만, true = 수금완료만
     sortDir: 'desc'    // 조사시작 정렬: desc = 최신순, asc = 오래 된 순
   };
+
+  // 안드로이드 뒤로가기 — 모달이 쌓은 히스토리 한 칸과 '한 번 더 누르면 종료' 상태
+  var nav = { entry: null, skipPop: false, exitArmed: false, exitTimer: null };
 
   function $(id){ return document.getElementById(id); }
 
@@ -748,12 +812,13 @@
 
   function isPaid(p){ return p && p.status === 'paid'; }
 
-  // 연도·거래처를 고른 범위 안에서 완납·진행중이 각각 몇 건인지
+  // 연도·거래처·공종을 고른 범위 안에서 수금완료·진행중이 각각 몇 건인지
   function scopeCounts(){
     var ps = allProjects(), paid = 0, rest = 0;
     for (var i = 0; i < ps.length; i++){
       if (state.year && yearOf(ps[i]) !== state.year) continue;
       if (state.client && (ps[i].client || '') !== state.client) continue;
+      if (state.work && (ps[i].work_type || '') !== state.work) continue;
       if (isPaid(ps[i])) paid++; else rest++;
     }
     return { paid: paid, rest: rest };
@@ -774,7 +839,7 @@
     return list;
   }
 
-  // 화면에 보여줄 목록(완납 필터 + 연도 + 거래처 + 조사시작 정렬)
+  // 화면에 보여줄 목록(수금완료 필터 + 연도 + 거래처 + 공종 + 조사시작 정렬)
   function viewProjects(){
     var ps = allProjects();
     var out = [];
@@ -783,6 +848,7 @@
       if (state.paidView ? !isPaid(p) : isPaid(p)) continue;
       if (state.year && yearOf(p) !== state.year) continue;
       if (state.client && (p.client || '') !== state.client) continue;
+      if (state.work && (p.work_type || '') !== state.work) continue;
       out.push(p);
     }
     return sortBySurvey(out);
@@ -818,12 +884,19 @@
   }
 
   /* ------------------------------------------------------------ toast */
-  function toast(msg){
+  function toast(msg, ms){
     var t = $('toast');
     t.textContent = msg;
     t.classList.add('show');
     clearTimeout(state.toastTimer);
-    state.toastTimer = setTimeout(function(){ t.classList.remove('show'); }, 2600);
+    state.toastTimer = setTimeout(function(){ t.classList.remove('show'); }, ms || 2600);
+  }
+
+  function hideToast(){
+    var t = $('toast');
+    if (!t) return;
+    clearTimeout(state.toastTimer);
+    t.classList.remove('show');
   }
 
   function setSync(ok){
@@ -837,6 +910,110 @@
     }
   }
 
+  /* ------------------------------------------------------------ 내 아이디 · 접속중 */
+  var USER_KEY = 'hatae_user';
+
+  function storedUser(){
+    var u = '';
+    try { u = String(localStorage.getItem(USER_KEY) || '').toUpperCase(); } catch (e) { u = ''; }
+    return USERS.indexOf(u) >= 0 ? u : '';
+  }
+
+  function myUser(){ return storedUser(); }
+
+  function saveUser(u){
+    var v = USERS.indexOf(String(u || '').toUpperCase()) >= 0 ? String(u).toUpperCase() : '';
+    try {
+      if (v) localStorage.setItem(USER_KEY, v);
+      else localStorage.removeItem(USER_KEY);
+    } catch (e) {}
+    return v;
+  }
+
+  // 동기화 시각 우측 — 접속중인 사람을 'ZAM 접속중' 처럼 보여 준다. 누르면 내 아이디를 바꾼다.
+  function renderOnline(){
+    var box = $('onlineInfo');
+    if (!box) return;
+    box.textContent = '';
+    if (!state.data) return;
+    var me = myUser();
+    var list = (state.data.online && state.data.online.length) ? state.data.online : [];
+    var shown = 0;
+    for (var i = 0; i < list.length; i++){
+      var u = String(list[i] || '').toUpperCase();
+      if (USERS.indexOf(u) < 0) continue;
+      if (shown) box.appendChild(make('span', 'dot', '·'));
+      shown++;
+      var b = make('button', 'who' + (u === me ? ' mine' : ''), u + ' 접속중');
+      b.type = 'button';
+      b.title = (u === me) ? '내 아이디 ' + u + ' — 눌러서 바꾸기' : u + ' 님 접속중 — 눌러서 내 아이디 바꾸기';
+      b.setAttribute('aria-label', b.title);
+      b.addEventListener('click', openPick);
+      box.appendChild(b);
+    }
+    if (!me){
+      if (shown) box.appendChild(make('span', 'dot', '·'));
+      var p = make('button', 'picknow', '내 아이디 선택');
+      p.type = 'button';
+      p.addEventListener('click', openPick);
+      box.appendChild(p);
+    }
+  }
+
+  function isPickOpen(){
+    var el = $('userPick');
+    return !!(el && el.classList.contains('show'));
+  }
+
+  function markPick(){
+    var me = myUser();
+    var btns = document.querySelectorAll('.pickbtn');
+    for (var i = 0; i < btns.length; i++){
+      var on = (btns[i].getAttribute('data-user') === me);
+      btns[i].classList.toggle('on', on);
+      btns[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+  }
+
+  function openPick(){
+    if (isPickOpen()) return;
+    disarmExit();
+    markPick();
+    $('userPick').classList.add('show');
+    pushEntry('pick');
+  }
+
+  function closePick(fromBack){
+    if (!isPickOpen()) return;
+    $('userPick').classList.remove('show');
+    if (fromBack){
+      nav.entry = null;
+      if (!state.open) ensureGuard();
+    } else {
+      popEntry('pick');
+    }
+  }
+
+  function chooseUser(u){
+    var v = saveUser(u);
+    if (!v) return;
+    closePick(false);
+    renderOnline();
+    toast(v + ' 접속중');
+    heartbeat();
+  }
+
+  // 접속 표시만 갱신하는 가벼운 호출(시트는 읽지 않는다).
+  function heartbeat(){
+    if (isLocked() || !currentPin || !myUser()) return;
+    apiGet('heartbeat').then(function(j){
+      if (state.data && j && j.online){
+        state.data.online = j.online;
+        renderOnline();
+      }
+    }).catch(function(){});
+  }
+
   /* ------------------------------------------------------------ render */
   function render(){
     var d = state.data;
@@ -845,28 +1022,30 @@
 
     syncYearSelect();
     syncClientSelect();
+    syncWorkSelect();
     var vis = viewProjects();
 
-    // 상단 요약 — 완납된 프로젝트도 포함한 전체 합계(필터와 무관하게 항상 전체 기준), VAT 포함 금액 기준
+    // 상단 요약 — 수금완료된 프로젝트도 포함한 전체 합계(필터와 무관하게 항상 전체 기준), VAT 포함 금액 기준
     $('sumBilled').textContent = fmtWon(s.total_billed);
     $('sumReceived').textContent = fmtWon(s.total_received);
     $('sumRemaining').textContent = fmtWon(s.total_remaining);
 
-    $('sumCounts').textContent = '전체 ' + (s.project_count || 0) + '건 · 완납 ' + (s.paid_count || 0) +
+    $('sumCounts').textContent = '전체 ' + (s.project_count || 0) + '건 · 수금완료 ' + (s.paid_count || 0) +
       ' · 부분 ' + (s.partial_count || 0) + ' · 미수 ' + (s.unpaid_count || 0);
     var rate = (s.total_billed > 0) ? Math.round(s.total_received / s.total_billed * 100) : 0;
-    $('sumRate').textContent = '수금률 ' + rate + '% · 완납 포함';
-    $('sumNote').textContent = (s.total_remaining > 0 ? '아직 받을 금액 (완납 포함)' : '미수금 없음');
+    $('sumRate').textContent = '수금률 ' + rate + '% · 수금완료 포함';
+    $('sumNote').textContent = (s.total_remaining > 0 ? '아직 받을 금액 (수금완료 포함)' : '미수금 없음');
 
     renderScopeBar(all, vis, s);
+    renderOnline();
     syncSortUI();
 
     var btn = $('btnPaid');
     var sc = scopeCounts();
-    btn.textContent = state.paidView ? ('◀ 진행중 (' + sc.rest + ')') : ('완납 (' + sc.paid + ')');
+    btn.textContent = state.paidView ? ('◀ 진행중 (' + sc.rest + ')') : ('수금완료 (' + sc.paid + ')');
     btn.classList.toggle('on', state.paidView);
     btn.setAttribute('aria-pressed', state.paidView ? 'true' : 'false');
-    btn.title = state.paidView ? '눌러서 진행중 프로젝트 보기' : '눌러서 완납된 프로젝트만 보기';
+    btn.title = state.paidView ? '눌러서 진행중 프로젝트 보기' : '눌러서 수금완료된 프로젝트만 보기';
 
     $('viewInfo').textContent = '표시 ' + vis.length + '건 / 전체 ' + all.length + '건';
 
@@ -938,24 +1117,48 @@
     if (sel.value !== state.client) sel.value = state.client;
   }
 
-  // 요약이 전체 기준임을 밝히고, 연도·거래처를 고르면 그 범위 소계를 따로 보여 준다.
+  // 공종 선택지 — 거래처 우측에서 전체 + 5가지 공종(서버 목록) 중 하나를 고른다.
+  function syncWorkSelect(){
+    var sel = $('workSel');
+    if (!sel) return;
+    var list = workTypes();
+    if (state.work && list.indexOf(state.work) < 0) state.work = '';
+    var sig = list.join('|');
+    if (sel.getAttribute('data-sig') !== sig){
+      sel.setAttribute('data-sig', sig);
+      sel.textContent = '';
+      var optAll = make('option', '', '전체');
+      optAll.value = '';
+      sel.appendChild(optAll);
+      list.forEach(function(w){
+        var o = make('option', '', w);
+        o.value = w;
+        sel.appendChild(o);
+      });
+    }
+    if (sel.value !== state.work) sel.value = state.work;
+  }
+
+  // 요약이 전체 기준임을 밝히고, 연도·거래처·공종을 고르면 그 범위 소계를 따로 보여 준다.
   function renderScopeBar(all, vis, s){
     var box = $('scopeBar');
     box.textContent = '';
-    if (state.year || state.client){
+    if (state.year || state.client || state.work){
       var yp = [];
       for (var i = 0; i < all.length; i++){
         if (state.year && yearOf(all[i]) !== state.year) continue;
         if (state.client && (all[i].client || '') !== state.client) continue;
+        if (state.work && (all[i].work_type || '') !== state.work) continue;
         yp.push(all[i]);
       }
       var billed = sumOf(yp, 'total_vat'), got = sumOf(yp, 'received');
       var name = (state.year ? state.year + '년' : '전체 연도') +
-                 (state.client ? ' · ' + state.client : '');
+                 (state.client ? ' · ' + state.client : '') +
+                 (state.work ? ' · ' + state.work : '');
       box.appendChild(make('span', 'yr', name + ' 소계 · ' + yp.length + '건 · 금액 ' +
         fmtWon(billed) + ' · 수금 ' + fmtWon(got) + ' · 미수 ' + fmtWon(billed - got)));
     }
-    box.appendChild(make('span', 'note', '위 합계 3칸은 완납된 프로젝트까지 포함한 전체 ' +
+    box.appendChild(make('span', 'note', '위 합계 3칸은 수금완료된 프로젝트까지 포함한 전체 ' +
       (s.project_count || 0) + '건 기준입니다(VAT 포함)'));
   }
 
@@ -1024,9 +1227,9 @@
       sub.appendChild(make('span', 'dot', '·'));
       sub.appendChild(make('span', 'wk', p.work_type || '공종 없음'));
       sub.appendChild(make('span', 'dot', '·'));
-      sub.appendChild(make('span', '', p.is_custom_amount
-        ? '금액 직접 입력'
-        : '단가 ' + fmtNum(p.unit_price) + ' × ' + qtyText(p)));
+      // 금액을 직접 고쳤든 아니든 모든 카드에 단가 × 물량과 그 금액(VAT 미포함)을 같이 보여 준다.
+      sub.appendChild(make('span', '', '단가 ' + fmtNum(p.unit_price) + ' × ' + qtyText(p) +
+        ' · ' + fmtWon(Math.round((Number(p.unit_price) || 0) * (Number(p.quantity) || 0)))));
       left.appendChild(sub);
 
       var surv = make('div', 'pc-survey');
@@ -1067,6 +1270,84 @@
     return d;
   }
 
+  /* ------------------------------------------------------------ 뒤로가기(안드로이드) */
+  // 히스토리 맨 밑에 root 한 칸, 그 위에 guard 한 칸을 둔다. 모달을 열면 그 위에 한 칸 더 쌓고,
+  // 뒤로가기를 누르면 그 한 칸을 걷으면서 화면만 닫힌다. 모달이 없을 때 뒤로가기를 누르면
+  // 2초짜리 안내만 띄우고, 그 2초 안에 또 누르면 히스토리를 그대로 통과시켜 앱이 종료된다.
+  function navKind(){
+    return (history.state && history.state.hatae) || '';
+  }
+
+  function pushEntry(kind){
+    nav.entry = kind;
+    try {
+      history.pushState({ hatae: kind }, '');
+    } catch (e) {
+      nav.entry = null;
+    }
+  }
+
+  // 모달을 화면에서 닫을 때 우리가 쌓은 한 칸을 걷는다. popstate 는 skipPop 으로 건낸다.
+  function popEntry(kind){
+    if (nav.entry !== kind) return;
+    nav.entry = null;
+    nav.skipPop = true;
+    try {
+      history.back();
+    } catch (e) {
+      nav.skipPop = false;
+    }
+  }
+
+  // 모달이 없는 기본 목록 상태로 돌아왔으면 guard 한 칸을 다시 둔다.
+  function ensureGuard(){
+    var k = navKind();
+    if (k === 'guard' || k === 'sheet' || k === 'pick') return;
+    try { history.pushState({ hatae: 'guard' }, ''); } catch (e) {}
+  }
+
+  function disarmExit(){
+    nav.exitArmed = false;
+    clearTimeout(nav.exitTimer);
+    nav.exitTimer = null;
+  }
+
+  function armExit(){
+    nav.exitArmed = true;
+    clearTimeout(nav.exitTimer);
+    toast("'이전' 버튼을 한 번 더 누르면 종료 됩니다", 2000);
+    nav.exitTimer = setTimeout(function(){
+      nav.exitArmed = false;
+      nav.exitTimer = null;
+      hideToast();
+      if (!state.open && !isPickOpen()) ensureGuard();
+    }, 2000);
+  }
+
+  function onPop(e){
+    if (nav.skipPop){
+      nav.skipPop = false;
+      nav.entry = null;
+      return;
+    }
+    nav.entry = null;
+    var st = (e && e.state) || {};
+    // 모달 entry 로 앞으로 들어온 경우(사파리 등)에는 닫을 것이 없다.
+    if (st.hatae === 'sheet' || st.hatae === 'pick') return;
+    if (isPickOpen()){ closePick(true); return; }
+    if (state.open){ closeSheetByBack(); return; }
+    if (nav.exitArmed){ disarmExit(); return; }
+    armExit();
+  }
+
+  function initHistory(){
+    try {
+      history.replaceState({ hatae: 'root' }, '');
+      history.pushState({ hatae: 'guard' }, '');
+    } catch (e) {}
+    window.addEventListener('popstate', onPop);
+  }
+
   /* ------------------------------------------------------------ sheet */
   function openSheet(pid){
     if (!findProject(pid)){ toast('프로젝트를 찾을 수 없습니다'); return; }
@@ -1074,10 +1355,12 @@
     state.pid = pid;
     state.open = true;
     state.dirty = false;
+    disarmExit();
     $('backdrop').classList.add('show');
     document.body.classList.add('locked');
     fillSheet(true);
     $('sheetBody').scrollTop = 0;
+    if (nav.entry !== 'sheet') pushEntry('sheet');
   }
 
   function openCreate(){
@@ -1085,20 +1368,36 @@
     state.pid = null;
     state.open = true;
     state.dirty = false;
+    disarmExit();
     $('backdrop').classList.add('show');
     document.body.classList.add('locked');
     fillSheet(true);
     $('sheetBody').scrollTop = 0;
+    if (nav.entry !== 'sheet') pushEntry('sheet');
     setTimeout(function(){ try { $('fName').focus(); } catch (e) {} }, 120);
   }
 
-  function closeSheet(){
+  function closeSheetDom(){
     state.open = false;
     state.pid = null;
     state.dirty = false;
     $('backdrop').classList.remove('show');
     document.body.classList.remove('locked');
     resetDeleteBtn();
+  }
+
+  // 화면에서 닫을 때(✕·배경·Esc) — 모달을 열며 쌓은 히스토리 한 칸도 같이 걷는다.
+  function closeSheet(){
+    if (!state.open) return;
+    closeSheetDom();
+    popEntry('sheet');
+  }
+
+  // 뒤로가기로 닫힐 때 — 히스토리는 이미 한 칸 물러났으니 그대로 두고 guard 만 챙긴다.
+  function closeSheetByBack(){
+    closeSheetDom();
+    nav.entry = null;
+    if (!isPickOpen()) ensureGuard();
   }
 
   // 공종 선택지 — 서버 목록으로 채운다(없으면 기본 5가지).
@@ -1336,7 +1635,8 @@
 
   function apiGet(action){
     var url = GAS_URL + '?action=' + encodeURIComponent(action) +
-              '&pin=' + encodeURIComponent(currentPin);
+              '&pin=' + encodeURIComponent(currentPin) +
+              '&user=' + encodeURIComponent(myUser());
     return guard(fetch(url, { method: 'GET', redirect: 'follow', cache: 'no-store' }).then(readJson));
   }
 
@@ -1377,10 +1677,12 @@
 
   function showLock(msg, info){
     if (state.open) closeSheet();
+    if (isPickOpen()) closePick(false);
     state.data = null;
     state.paidView = false;
     state.year = '';
     state.client = '';
+    state.work = '';
     render();
     $('syncInfo').textContent = '잠금';
     $('syncInfo').classList.remove('err');
@@ -1414,6 +1716,8 @@
       applyData(j);
       setSync(true);
       hideLock();
+      // 처음 한 번은 누가 쓰는지(ZAM / WOO) 고르게 한다 — 헤더 접속중 표시에 쓰인다.
+      if (!myUser()) openPick();
       return true;
     }).catch(function(err){
       currentPin = '';
@@ -1610,7 +1914,7 @@
       vBilled, vVat, vGot, vLeft, '', '', ''
     ]);
     rows.push([
-      '전체 합계 (완납 포함 ' + (s.project_count || 0) + '건)', '', '', '', '', '', '', '', '',
+      '전체 합계 (수금완료 포함 ' + (s.project_count || 0) + '건)', '', '', '', '', '', '', '', '',
       '', s.total_billed || 0, s.total_received || 0, s.total_remaining || 0, '', '', ''
     ]);
 
@@ -1621,7 +1925,8 @@
     a.href = url;
     var scope = (state.year ? state.year + '년_' : '') +
                 (state.client ? state.client + '_' : '') +
-                (state.paidView ? '완납_' : '진행중_');
+                (state.work ? state.work + '_' : '') +
+                (state.paidView ? '수금완료_' : '진행중_');
     a.download = '하태이엔텍_수금관리_' + scope + todayStr() + '.csv';
     a.style.display = 'none';
     document.body.appendChild(a);
@@ -1683,6 +1988,7 @@
 
   function boot(){
     buildWorkSelect();
+    initHistory();
     render();
     $('syncInfo').textContent = '잠금';
 
@@ -1703,11 +2009,16 @@
       state.client = $('clientSel').value || '';
       render();
     });
+    $('workSel').addEventListener('change', function(){
+      state.work = $('workSel').value || '';
+      render();
+    });
     $('btnSort').addEventListener('click', toggleSort);
     $('btnSortHead').addEventListener('click', toggleSort);
     $('resetFilter').addEventListener('click', function(){
       state.year = '';
       state.client = '';
+      state.work = '';
       state.paidView = false;
       render();
     });
@@ -1722,7 +2033,21 @@
       if (e.target === $('backdrop')) closeSheet();
     });
     document.addEventListener('keydown', function(e){
-      if (e.key === 'Escape' && state.open) closeSheet();
+      if (e.key !== 'Escape') return;
+      if (isPickOpen()){ closePick(false); return; }
+      if (state.open) closeSheet();
+    });
+
+    // 내 아이디(ZAM / WOO) 선택 · 변경
+    var pickBtns = document.querySelectorAll('.pickbtn');
+    for (var pi = 0; pi < pickBtns.length; pi++){
+      pickBtns[pi].addEventListener('click', function(){
+        chooseUser(this.getAttribute('data-user'));
+      });
+    }
+    $('userPickClose').addEventListener('click', function(){ closePick(false); });
+    $('userPick').addEventListener('click', function(e){
+      if (e.target === $('userPick')) closePick(false);
     });
 
     ['fName', 'fClient', 'fSurveyStart', 'fSurveyEnd', 'fMemo'].forEach(function(id){
@@ -1776,13 +2101,19 @@
       setTimeout(function(){ try { $('lockPin').focus(); } catch (e) {} }, 200);
     }
 
-    // 다른 사람이 고친 내용 반영
+    // 다른 사람이 고친 내용 반영 · 내 접속 표시(heartbeat) 갱신
     document.addEventListener('visibilitychange', function(){
-      if (document.visibilityState === 'visible') refresh(true);
+      if (document.visibilityState === 'visible'){
+        refresh(true);
+        heartbeat();
+      }
     });
     setInterval(function(){
       if (document.visibilityState === 'visible') refresh(true);
     }, 10000);
+    setInterval(function(){
+      if (document.visibilityState === 'visible') heartbeat();
+    }, 20000);
   }
 
   if (document.readyState === 'loading'){
