@@ -1741,7 +1741,10 @@
 
   function applyData(j){
     if (!j || typeof j !== 'object') return;
+    // 접속자 목록을 아직 안 주는 서버(이전 배포)일 때는 마지막으로 알던 값을 그대로 둔다.
+    var prevOnline = (state.data && state.data.online) || [];
     state.data = j;
+    if (!j.online) j.online = prevOnline;
     render();
   }
 
