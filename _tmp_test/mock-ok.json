@@ -1,0 +1,117 @@
+{
+ "ok": true,
+ "data": {
+  "projects": [
+   {
+    "id": 5,
+    "name": "천안 CCTV",
+    "client": "아람",
+    "work_type": "CCTV조사",
+    "qty_unit": "Km",
+    "survey_start": "2026-11-02",
+    "survey_end": "2026-11-20",
+    "unit_price": 1200000,
+    "quantity": 3.5,
+    "amount": null,
+    "is_custom_amount": false,
+    "total": 4200000,
+    "total_vat": 4620000,
+    "memo": "우천 1일 순연",
+    "received": 4620000,
+    "remaining": 0,
+    "status": "paid",
+    "last_payment_date": "2026-11-25",
+    "payment_count": 1,
+    "payments": [
+     {
+      "id": 2,
+      "project_id": 5,
+      "pay_date": "2026-11-25",
+      "kind": "일시불",
+      "amount": 4620000,
+      "payer": "",
+      "memo": "완납"
+     }
+    ]
+   },
+   {
+    "id": 6,
+    "name": "평택 육안조사",
+    "client": "대성",
+    "work_type": "육안조사",
+    "qty_unit": "Km",
+    "survey_start": "2026-10-05",
+    "survey_end": "2026-10-30",
+    "unit_price": 900000,
+    "quantity": 2,
+    "amount": null,
+    "is_custom_amount": false,
+    "total": 1800000,
+    "total_vat": 1980000,
+    "memo": "",
+    "received": 1000000,
+    "remaining": 980000,
+    "status": "partial",
+    "last_payment_date": "2026-10-10",
+    "payment_count": 1,
+    "payments": [
+     {
+      "id": 3,
+      "project_id": 6,
+      "pay_date": "2026-10-10",
+      "kind": "선금",
+      "amount": 1000000,
+      "payer": "",
+      "memo": ""
+     }
+    ]
+   },
+   {
+    "id": 7,
+    "name": "수원 맨홀조사",
+    "client": "한빛",
+    "work_type": "맨홀조사",
+    "qty_unit": "개소",
+    "survey_start": "2026-12-01",
+    "survey_end": "",
+    "unit_price": 350000,
+    "quantity": 12,
+    "amount": null,
+    "is_custom_amount": false,
+    "total": 4200000,
+    "total_vat": 4620000,
+    "memo": "",
+    "received": 0,
+    "remaining": 4620000,
+    "status": "unpaid",
+    "last_payment_date": "",
+    "payment_count": 0,
+    "payments": []
+   }
+  ],
+  "work_types": [
+   "CCTV조사",
+   "육안조사",
+   "맨홀조사",
+   "송연조사",
+   "배수설비조사"
+  ],
+  "work_units": {
+   "CCTV조사": "Km",
+   "육안조사": "Km",
+   "송연조사": "Km",
+   "맨홀조사": "개소",
+   "배수설비조사": "가구"
+  },
+  "vat_rate": 1.1,
+  "summary": {
+   "total_billed": 11220000,
+   "total_received": 5620000,
+   "total_remaining": 5600000,
+   "project_count": 3,
+   "paid_count": 1,
+   "partial_count": 1,
+   "unpaid_count": 1
+  }
+ }
+}
