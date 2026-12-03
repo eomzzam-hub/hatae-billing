@@ -939,11 +939,15 @@
     box.textContent = '';
     if (!state.data) return;
     var me = myUser();
-    var list = (state.data.online && state.data.online.length) ? state.data.online : [];
+    var server = state.data.online || [];
+    var list = [];
+    // 나는 이 화면을 쓰고 있으니 늘 접속중이고, 상대는 서버가 알려 줄 때만 보여 준다.
+    for (var k = 0; k < USERS.length; k++){
+      if (USERS[k] === me || server.indexOf(USERS[k]) >= 0) list.push(USERS[k]);
+    }
     var shown = 0;
     for (var i = 0; i < list.length; i++){
       var u = String(list[i] || '').toUpperCase();
-      if (USERS.indexOf(u) < 0) continue;
       if (shown) box.appendChild(make('span', 'dot', '·'));
       shown++;
       var b = make('button', 'who' + (u === me ? ' mine' : ''), u + ' 접속중');
