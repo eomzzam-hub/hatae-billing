@@ -1281,14 +1281,15 @@
   var PIN_KEY = 'hatae_pin';
   var currentPin = '';
 
+  // 최초 1번만 입력하면 기기에 기억한다(localStorage). 잠금 버튼을 누르면 지운다.
   function storedPin(){
-    try { return sessionStorage.getItem(PIN_KEY) || ''; } catch (e) { return ''; }
+    try { return localStorage.getItem(PIN_KEY) || ''; } catch (e) { return ''; }
   }
 
   function savePin(pin){
     try {
-      if (pin) sessionStorage.setItem(PIN_KEY, pin);
-      else sessionStorage.removeItem(PIN_KEY);
+      if (pin) localStorage.setItem(PIN_KEY, pin);
+      else localStorage.removeItem(PIN_KEY);
     } catch (e) {}
   }
 
@@ -1749,7 +1750,8 @@
       });
     }
 
-    // 저장해 둔 비밀번호가 있으면 바로 풀어 보고, 없으면 잠금 화면에서 입력받는다.
+    // 기기에 기억한 비밀번호가 있으면 바로 데이터를 불러와 메인 화면을 연다.
+    // 없거나 서버가 PIN_INVALID 로 답하면 지우고 잠금 화면에서 입력받는다.
     var saved = storedPin();
     showLock(saved ? '확인 중…' : '', !!saved);
     if (saved){
