@@ -1410,6 +1410,7 @@
     $('lockPin').disabled = true;
     if (!quiet) setLockMsg('확인 중…', true);
     return apiGet('getData').then(function(j){
+      savePin(p);
       applyData(j);
       setSync(true);
       hideLock();
