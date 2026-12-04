@@ -880,6 +880,19 @@
       start: start,
       move: move,
       end: end,
+      // 바깥(⟳ 버튼 등)에서 새로고침을 시작할 때 — 당겨서 놓은 것과 똑같은 알약을 내려 보여 준다.
+      trigger: function () {
+        if (s.busy) return Promise.resolve(false);   // 이미 알약을 보여 주는 중이면 겹쳐 띄우지 않는다
+        s.active = false;
+        s.ready = false;
+        s.dist = 0;
+        setClass('dragging', false);
+        setClass('ready', false);
+        setStyle('transform', 'translate(-50%, -46px)');
+        setStyle('opacity', '0');
+        if (el && el.offsetHeight) { void el.offsetHeight; }   // 다음 프레임에 내려오도록 리플로 강제
+        return run();
+      },
       cancel: function () { if (s.active || s.dist > 0) collapse(); },
       busy: function () { return s.busy; },
       active: function () { return s.active; },
@@ -2309,7 +2322,7 @@
   }
 
   function refresh(touchSheet){
-    if (isLocked() || !currentPin) return Promise.resolve();
+    if (isLocked() || !currentPin) return Promise.resolve(false);
     return loadDataOnce().then(function(ok){
       if (touchSheet && state.open && state.mode === 'edit' && state.pid != null){
         if (!state.dirty && !state.taxPickOpen){
@@ -2319,6 +2332,7 @@
           if (!p){ closeSheet(); toast('다른 사람이 이 프로젝트를 삭제했습니다'); }
         }
       }
+      return ok;   // 상단 알약이 '완료'인지 '실패'인지 이 값으로 가른다
     });
   }
 
@@ -2368,7 +2382,7 @@
       maxPull: 112,
       getScrollY: pageScrollY,
       isBlocked: pullBlocked,
-      onRefresh: loadDataOnce
+      onRefresh: function(){ return refresh(true); }
     });
     document.addEventListener('touchstart', function(e){ pull.start(e); }, { passive: true });
     document.addEventListener('touchmove', function(e){
@@ -2377,6 +2391,13 @@
     }, { passive: false });
     document.addEventListener('touchend', function(){ pull.end(); }, { passive: true });
     document.addEventListener('touchcancel', function(){ pull.cancel(); }, { passive: true });
+  }
+
+  // ⟳ 버튼 — 당겨서 새로고침과 똑같이 상단 알약('새로고침 중...' → '✓ 새로고침 완료')을 띄우고
+  // 데이터만 새로 받는다. 알약이 이미 떠 있으면 겹쳐 띄우지 않는다.
+  function refreshFromButton(){
+    if (pull && pull.trigger) return pull.trigger();
+    return refresh(true);
   }
 
   /* ------------------------------------------------------------ actions */
@@ -2599,9 +2620,7 @@
     $('syncInfo').textContent = '잠금';
 
     $('btnAdd').addEventListener('click', openCreate);
-    $('btnRefresh').addEventListener('click', function(){
-      refresh(true).then(function(){ toast('새로고침했습니다'); });
-    });
+    $('btnRefresh').addEventListener('click', refreshFromButton);
     $('btnCsv').addEventListener('click', exportCsv);
     $('btnPaid').addEventListener('click', function(){
       state.paidView = !state.paidView;
