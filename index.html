@@ -728,10 +728,10 @@
   };
 
   // 서버(getData)가 목록을 주기 전에 쓰는 기본값 — Code.gs 의 WORK_TYPES / WORK_UNITS 와 같다.
-  var WORK_TYPES = ['CCTV조사', '육안조사', '맨홀조사', '송연조사', '배수설비조사'];
+  var WORK_TYPES = ['CCTV조사', '육안조사', '맨홀조사', '송연조사', '배수설비조사', '내업'];
   var WORK_UNITS = {
     'CCTV조사': 'Km', '육안조사': 'Km', '송연조사': 'Km',
-    '맨홀조사': '개소', '배수설비조사': '가구'
+    '맨홀조사': '개소', '배수설비조사': '가구', '내업': 'Km'
   };
   var VAT_RATE = 1.1;
 
@@ -851,9 +851,16 @@
     return (state.data && state.data.work_units && state.data.work_units[w]) || WORK_UNITS[w] || '';
   }
 
+  // 서버 목록에 빠진 기본 공종(새로 늘린 '내업' 등)은 맨 뒤에 붙인다.
+  // Code.gs 를 아직 다시 배포하지 않아 옛 목록이 내려와도 화면에는 새 공종이 보인다.
   function workTypes(){
-    var list = (state.data && state.data.work_types) || WORK_TYPES;
-    return list && list.length ? list : WORK_TYPES;
+    var list = (state.data && state.data.work_types) || null;
+    if (!list || !list.length) return WORK_TYPES.slice();
+    var merged = list.slice();
+    for (var i = 0; i < WORK_TYPES.length; i++){
+      if (merged.indexOf(WORK_TYPES[i]) < 0) merged.push(WORK_TYPES[i]);
+    }
+    return merged;
   }
 
   function qtyFromInput(v){
@@ -1222,7 +1229,7 @@
     if (sel.value !== state.client) sel.value = state.client;
   }
 
-  // 공종 선택지 — 거래처 우측에서 전체 + 5가지 공종(서버 목록) 중 하나를 고른다.
+  // 공종 선택지 — 거래처 우측에서 전체 + 공종(서버 목록 + 기본값) 중 하나를 고른다.
   function syncWorkSelect(){
     var sel = $('workSel');
     if (!sel) return;
@@ -1664,7 +1671,7 @@
     if (!isPickOpen()) ensureGuard();
   }
 
-  // 공종 선택지 — 서버 목록으로 채운다(없으면 기본 5가지).
+  // 공종 선택지 — 서버 목록으로 채운다(없으면 기본 목록).
   function buildWorkSelect(){
     var sel = $('fWork');
     if (!sel) return;
