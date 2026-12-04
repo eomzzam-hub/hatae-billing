@@ -1840,11 +1840,11 @@
     wrap.appendChild(dt);
 
     // 발행일을 고르는 창이 열려 있는 동안에는 10초 자동 새로고침이 목록을 다시 그려
-    // 입력창을 닫아 버리지 않게 잠간 미룬다(고르거나 닫으면 바로 풀린다).
+    // 입력창을 닫아 버리지 않게 잠시 미룬다(고르면 바로 풀리고, 아무것도 안 하면 30초 뒤 풀린다).
     function pickOpen(on){
       state.taxPickOpen = !!on;
       clearTimeout(dt._pickTimer);
-      if (on) dt._pickTimer = setTimeout(function(){ state.taxPickOpen = false; }, 20000);
+      if (on) dt._pickTimer = setTimeout(function(){ state.taxPickOpen = false; }, 30000);
     }
 
     cb.addEventListener('change', function(){
@@ -1864,12 +1864,18 @@
       }
     });
 
+    // 날짜를 고른 뒤(change)에만 풀린다. blur 로 풀면 안 된다 — 안드로이드 네이티브
+    // 날짜 선택창이 뜨는 순간 blur 가 발생해 입력창이 목록에서 떨어져 나가고,
+    // 사용자가 날짜를 골라도 새 날짜가 저장되지 않고 오늘 날짜로 고정되는 버그가 있었다.
     dt.addEventListener('change', function(){
       if (!cb.checked || !dt.value) return;
       pickOpen(false);
       saveTax(x, true, dt.value);
     });
-    dt.addEventListener('blur', function(){ pickOpen(false); });
+    // 입력창을 직접 눌러 날짜를 고르는 동안에도 목록이 다시 그려지지 않게 잡아 둔다.
+    ['pointerdown', 'focus', 'click'].forEach(function(t){
+      dt.addEventListener(t, function(){ pickOpen(true); });
+    });
 
     return wrap;
   }
@@ -1895,7 +1901,9 @@
     x.tax_date = payload.tax_date;
     api('updatePaymentTax', payload).then(function(){
       return loadData().then(function(){
-        if (!state.taxPickOpen) rerenderPayments();
+        // 여기서 rerenderPayments() 로 목록을 다시 그리면 열려 있는 발행일 입력창이
+        // DOM 에서 사라져, 그 뒤에 고른 날짜가 저장되지 않는다. 화면(cb.checked ·
+        // lab.classList · dt.value)은 이미 저장한 값과 같으므로 다시 그리지 않는다.
         toast(payload.tax_issued ? ('세금계산서 발행 ' + payload.tax_date) : '세금계산서 발행을 해제했습니다');
       });
     }).catch(function(err){
