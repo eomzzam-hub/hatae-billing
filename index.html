@@ -37,6 +37,7 @@
       --vat-ink:#fde047; --vat-bg:#0b0e13;
       --shadow:0 1px 2px rgba(0,0,0,.5), 0 10px 30px rgba(0,0,0,.45);
     }
+    .badge.overdue{color:#fbbf24;background:#3b2a08;}
   }
   *{box-sizing:border-box;}
   html,body{margin:0;padding:0;}
@@ -237,6 +238,9 @@
   .badge.paid{color:var(--paid);background:var(--paid-bg);}
   .badge.partial{color:var(--part);background:var(--part-bg);}
   .badge.unpaid{color:var(--unpaid);background:var(--unpaid-bg);}
+  /* 조사완료일이 지난 미수 경과일 — 상태 배지 바로 왼쪽 */
+  .badge.overdue{color:#b45309;background:#fef3c7;font-variant-numeric:tabular-nums;letter-spacing:0;}
+  .c-status .badge.overdue{margin-right:5px;}
 
   /* ---------- mobile cards ---------- */
   .cards{display:none;}
@@ -250,6 +254,7 @@
   .pcard:last-child{border-bottom:none;}
   .pcard:active{background:var(--panel2);}
   .pc-top{display:flex;align-items:flex-start;gap:8px;}
+  .pc-tags{display:flex;align-items:center;justify-content:flex-end;gap:5px;flex:0 0 auto;flex-wrap:wrap;}
   .pc-name{font-weight:800;font-size:15px;letter-spacing:-.02em;flex:1;min-width:0;word-break:break-all;}
   .pc-sub{font-size:12px;color:var(--muted);margin-top:2px;display:flex;gap:6px;flex-wrap:wrap;}
   .pc-sub .dot{color:var(--faint);}
@@ -374,6 +379,15 @@
     width:30px;height:30px;border-radius:9px;font-size:12px;cursor:pointer;line-height:1;
   }
   .pay-del.armed{background:var(--unpaid);border-color:var(--unpaid);color:#fff;width:auto;padding:0 9px;font-size:11.5px;font-weight:800;}
+  /* 수금일이 조사완료일보다 늦을 때 날짜 옆에 (+N일) */
+  .pay-late{flex:0 0 auto;font-size:11px;font-weight:800;color:var(--unpaid);font-variant-numeric:tabular-nums;white-space:nowrap;}
+  /* 수금 내역 바로 아래 — 세금계산서 발행 체크와 발행일 */
+  .pay-tax{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);}
+  .tax-check{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--muted);cursor:pointer;user-select:none;white-space:nowrap;}
+  .tax-check input{width:17px;height:17px;margin:0;accent-color:var(--accent);cursor:pointer;}
+  .tax-check.on{color:var(--accent);}
+  .tax-date{font-family:inherit;font-size:12.5px;font-weight:700;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px 6px;font-variant-numeric:tabular-nums;}
+  .tax-date:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(37,99,235,.12);}
 
   .payform{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px;}
   .payform .row1{display:grid;grid-template-columns:1.15fr .95fr 1.3fr;gap:6px;margin-bottom:6px;}
@@ -739,7 +753,8 @@
     project: '',       // '' = 전체 프로젝트, 프로젝트명 그대로(같은 이름의 공종별 건을 모아 본다)
     paidView: false,   // false = 진행중(미수금)만, true = 수금완료만
     sortDir: 'desc',   // 조사시작 정렬: desc = 최신순, asc = 오래 된 순
-    copyTimer: null    // '복사됨 ✓' 를 원래 글자로 되돌리는 타이머
+    copyTimer: null,   // '복사됨 ✓' 를 원래 글자로 되돌리는 타이머
+    taxPickOpen: false // 세금계산서 발행일 고르는 창이 열려 있는 동안은 목록 재그리기를 미룬다
   };
 
   // 안드로이드 뒤로가기 — 모달이 쌓은 히스토리 한 칸과 '한 번 더 누르면 종료' 상태
@@ -752,6 +767,38 @@
   function todayStr(){
     var d = new Date();
     return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  }
+
+  // 오늘 날짜 — 경과일은 기기 시간대와 상관없이 KST(UTC+9) 기준으로 센다.
+  function todayKstIso(){
+    var t = new Date(Date.now() + 9 * 3600 * 1000);
+    return t.getUTCFullYear() + '-' + pad2(t.getUTCMonth() + 1) + '-' + pad2(t.getUTCDate());
+  }
+
+  function isoDay(s){
+    var m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    return m ? Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+  }
+
+  // 두 날짜 사이의 일수(to - from). 한쪽이라도 날짜가 아니면 null.
+  function daysBetween(from, to){
+    var a = isoDay(from), b = isoDay(to);
+    if (a === null || b === null) return null;
+    return Math.round((b - a) / 86400000);
+  }
+
+  // 조사완료일이 지난 미수금·부분수금의 경과일 — 수금완료에는 표시하지 않는다.
+  function overdueDays(p){
+    if (!p || p.status === 'paid' || !p.survey_end) return null;
+    var n = daysBetween(p.survey_end, todayKstIso());
+    return (n !== null && n > 0) ? n : null;
+  }
+
+  // 수금일이 조사완료일보다 늦은 일수 — 그때만 (+N일)로 표시한다.
+  function payLateDays(p, x){
+    if (!p || !p.survey_end || !x || !x.pay_date) return null;
+    var n = daysBetween(p.survey_end, x.pay_date);
+    return (n !== null && n > 0) ? n : null;
   }
 
   function hhmm(){
@@ -1409,6 +1456,8 @@
       tr.appendChild(remainingCell(p));
 
       var tdSt = make('td', 'c-status');
+      var lateRow = overdueDays(p);
+      if (lateRow !== null) tdSt.appendChild(make('span', 'badge overdue', '+' + lateRow));
       tdSt.appendChild(statusBadge(p.status));
       tr.appendChild(tdSt);
 
@@ -1452,7 +1501,11 @@
       surv.appendChild(sv2);
       left.appendChild(surv);
       top.appendChild(left);
-      top.appendChild(statusBadge(p.status));
+      var tags = make('div', 'pc-tags');
+      var lateCard = overdueDays(p);
+      if (lateCard !== null) tags.appendChild(make('span', 'badge overdue', '+' + lateCard));
+      tags.appendChild(statusBadge(p.status));
+      top.appendChild(tags);
       card.appendChild(top);
 
       var nums = make('div', 'pc-nums');
@@ -1730,6 +1783,8 @@
       var row = make('div', 'pay-row');
       row.appendChild(make('span', 'pay-kind ' + kindClass(x.kind), x.kind));
       row.appendChild(make('span', 'pay-date', x.pay_date || '-'));
+      var latePay = payLateDays(p, x);
+      if (latePay !== null) row.appendChild(make('span', 'pay-late', '(+' + latePay + '일)'));
       row.appendChild(make('b', 'pay-amt', fmtWon(x.amount)));
 
       var del = make('button', 'pay-del', '✕');
@@ -1743,6 +1798,7 @@
       item.appendChild(row);
 
       if (x.memo) item.appendChild(make('div', 'pay-memo', x.memo));
+      item.appendChild(taxRow(x));
       list.appendChild(item);
     });
 
@@ -1756,6 +1812,93 @@
       $('pfMemo').value = '';
       $('pfAmount').value = p.remaining > 0 ? thousands(p.remaining) : '';
     }
+  }
+
+  // 수금 한 건의 세금계산서 발행 체크 + 발행일 — 수금 내역 바로 아래 줄.
+  function taxRow(x){
+    var wrap = make('div', 'pay-tax');
+    var lab = make('label', 'tax-check' + (x.tax_issued ? ' on' : ''));
+    var cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = !!x.tax_issued;
+    lab.appendChild(cb);
+    lab.appendChild(make('span', '', '세금계산서 발행'));
+    wrap.appendChild(lab);
+
+    var dt = document.createElement('input');
+    dt.type = 'date';
+    dt.className = 'tax-date' + (x.tax_issued ? '' : ' hide');
+    dt.value = x.tax_date || (x.tax_issued ? todayKstIso() : '');
+    dt.setAttribute('aria-label', '세금계산서 발행일');
+    wrap.appendChild(dt);
+
+    // 발행일을 고르는 창이 열려 있는 동안에는 10초 자동 새로고침이 목록을 다시 그려
+    // 입력창을 닫아 버리지 않게 잠간 미룬다(고르거나 닫으면 바로 풀린다).
+    function pickOpen(on){
+      state.taxPickOpen = !!on;
+      clearTimeout(dt._pickTimer);
+      if (on) dt._pickTimer = setTimeout(function(){ state.taxPickOpen = false; }, 20000);
+    }
+
+    cb.addEventListener('change', function(){
+      if (cb.checked){
+        var date = dt.value || todayKstIso();
+        dt.value = date;
+        dt.classList.remove('hide');
+        lab.classList.add('on');
+        pickOpen(true);
+        saveTax(x, true, date);
+        showDatePicker(dt);
+      } else {
+        dt.classList.add('hide');
+        lab.classList.remove('on');
+        pickOpen(false);
+        saveTax(x, false, '');
+      }
+    });
+
+    dt.addEventListener('change', function(){
+      if (!cb.checked || !dt.value) return;
+      pickOpen(false);
+      saveTax(x, true, dt.value);
+    });
+    dt.addEventListener('blur', function(){ pickOpen(false); });
+
+    return wrap;
+  }
+
+  // 날짜 선택 창 — showPicker() 를 못 쓰는 브라우저에서는 입력칸을 눌러 연다.
+  function showDatePicker(dt){
+    try {
+      if (dt && typeof dt.showPicker === 'function'){ dt.showPicker(); return; }
+    } catch (e) {}
+    try { dt.focus(); dt.click(); } catch (e) {}
+  }
+
+  function rerenderPayments(){
+    var p = findProject(state.pid);
+    if (p) renderPayments(p, false);
+  }
+
+  // 세금계산서 발행 상태 저장 — 체크하면 발행일(기본 오늘)까지 함께 저장한다.
+  function saveTax(x, issued, date){
+    var payload = { id: x.id, tax_issued: !!issued, tax_date: issued ? (date || todayKstIso()) : '' };
+    var prevIssued = !!x.tax_issued, prevDate = x.tax_date || '';
+    x.tax_issued = payload.tax_issued;   // 다시 그리기 전에도 화면과 값이 어긋나지 않게
+    x.tax_date = payload.tax_date;
+    api('updatePaymentTax', payload).then(function(){
+      return loadData().then(function(){
+        if (!state.taxPickOpen) rerenderPayments();
+        toast(payload.tax_issued ? ('세금계산서 발행 ' + payload.tax_date) : '세금계산서 발행을 해제했습니다');
+      });
+    }).catch(function(err){
+      var msg = (err && err.message) || '세금계산서를 저장하지 못했습니다';
+      if (msg.indexOf('알 수 없는') >= 0) msg = 'Code.gs를 다시 배포해야 세금계산서를 저장할 수 있습니다';
+      x.tax_issued = prevIssued;         // 저장되지 않았으니 화면도 원래대로
+      x.tax_date = prevDate;
+      toast(msg);
+      rerenderPayments();
+    });
   }
 
   function resetDeleteBtn(){
@@ -1875,6 +2018,7 @@
     if (fn === 'deleteProject') return apiPost('deleteProject', { id: arg });
     if (fn === 'addPayment') return apiPost('addPayment', { pay: arg });
     if (fn === 'deletePayment') return apiPost('deletePayment', { id: arg });
+    if (fn === 'updatePaymentTax') return apiPost('updatePaymentTax', { tax: arg });
     return Promise.reject(new Error('알 수 없는 요청입니다'));
   }
 
@@ -1980,7 +2124,7 @@
     return loadData().then(function(ok){
       state.loading = false;
       if (touchSheet && state.open && state.mode === 'edit' && state.pid != null){
-        if (!state.dirty){
+        if (!state.dirty && !state.taxPickOpen){
           fillSheet(false);
         } else if (ok) {
           var p = findProject(state.pid);
