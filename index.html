@@ -168,7 +168,7 @@
   }
   .scopebar .yr{color:var(--text);font-weight:700;font-variant-numeric:tabular-nums;}
   .scopebar .note{color:var(--faint);}
-  /* 필터 소계 — 공급가액 / 금액(VAT포함) / 받은 금액 / 남은 금액을 네 칸으로 */
+  /* 필터 소계 — 금액 / 금액(VAT포함) / 받은 금액 / 남은 금액을 네 칸으로 */
   .scopebar .subtotal{
     flex:1 1 100%;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);
     padding:10px 12px;box-shadow:var(--shadow);
@@ -1241,7 +1241,7 @@
       sub.appendChild(head);
 
       var grid = make('div', 'st-grid');
-      grid.appendChild(stCell('공급가액 합계', fmtWon(sumOf(vis, 'total')), 'billed'));
+      grid.appendChild(stCell('금액 합계', fmtWon(sumOf(vis, 'total')), 'billed'));
       grid.appendChild(stCell('금액(VAT포함) 합계', fmtWon(sumOf(vis, 'total_vat')), 'vat'));
       grid.appendChild(stCell('받은 금액 합계', fmtWon(sumOf(vis, 'received')), 'got'));
       grid.appendChild(stCell('남은 금액 합계', fmtWon(sumOf(vis, 'remaining')), 'left'));
