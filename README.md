@@ -6,7 +6,7 @@
 - 앱: https://eomzzam-hub.github.io/hatae-billing/
 - 잠금 비밀번호: 1728 (최초 1번 입력하면 기기에 기억되어 다음부터는 바로 열립니다. 상단 🔒 를 누르면 잊습니다.)
 - 데이터: 구글 스프레드시트 「수금 현황」·「수금 내역」 탭 (수금 내역은 A~I — H 세금계산서, I 발행일)
-- 연동: Apps Script 웹 앱 — `?action=getData&pin=…` (읽기), POST JSON (기)
+- 연동: Apps Script 웹 앱 — `?action=getData&pin=…` (읽기), POST JSON (쓰기)
 - 수금 내역마다 **세금계산서 발행 체크·발행일**을 저장하고, 조사완료일이 지난 미수금·부분수금에는 **경과일(`+N`)** 을 표시합니다.
 
 ## 연동이 안 될 때
