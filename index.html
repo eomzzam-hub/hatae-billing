@@ -1224,6 +1224,20 @@
       head.appendChild(make('b', '', name + ' 소계'));
       head.appendChild(make('span', 'cnt', '· ' + vis.length + '건 · ' +
         (state.paidView ? '수금완료' : '진행중') + ' 기준'));
+      // 같은 범위에 가려진 건(진행중 ↔ 수금완료)이 있으면 몇 건인지 알려 준다.
+      var scopeCount = 0;
+      var ps = allProjects();
+      for (var i = 0; i < ps.length; i++){
+        if (state.year && yearOf(ps[i]) !== state.year) continue;
+        if (state.client && (ps[i].client || '') !== state.client) continue;
+        if (state.work && (ps[i].work_type || '') !== state.work) continue;
+        if (state.project && (ps[i].name || '') !== state.project) continue;
+        scopeCount++;
+      }
+      if (scopeCount > vis.length){
+        head.appendChild(make('span', 'cnt', '· ' +
+          (state.paidView ? '진행중 ' : '수금완료 ') + (scopeCount - vis.length) + '건 제외'));
+      }
       sub.appendChild(head);
 
       var grid = make('div', 'st-grid');
