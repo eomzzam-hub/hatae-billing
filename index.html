@@ -941,12 +941,13 @@
     var me = myUser();
     var server = state.data.online || [];
     var list = [];
-    // 상대방을 먼저 두고 내 아이디를 뒤에 두어 'WOO, ZAM 접속중' 형태로 한 번에 보여 준다.
+    // 서버가 주는 접속 순서(먼저 접속한 사람이 앞)를 그대로 따르고, 서버에 아직 내가 없으면 뒤에 붙인다.
     var ordered = [];
-    for (var k = 0; k < USERS.length; k++){
-      if (USERS[k] !== me && server.indexOf(USERS[k]) >= 0) ordered.push(USERS[k]);
+    for (var k = 0; k < server.length; k++){
+      var su = String(server[k] || '').toUpperCase();
+      if (su && ordered.indexOf(su) < 0) ordered.push(su);
     }
-    if (me) ordered.push(me);
+    if (me && ordered.indexOf(me) < 0) ordered.push(me);
     if (ordered.length){
       var label = ordered.join(', ') + ' 접속중';
       var b = make('button', 'who' + (ordered.length > 1 || me ? ' mine' : ''), label);
