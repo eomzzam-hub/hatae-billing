@@ -9,7 +9,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="하태이엔텍">
-<meta name="app-build" content="20261206-3">
+<meta name="app-build" content="20261206-4">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
@@ -2005,7 +2005,8 @@
       if (lateRow !== null) tdSt.appendChild(make('span', 'badge overdue', '+' + lateRow));
       if (canWriteOff(p)) tdSt.appendChild(writeoffButton(p));
       tdSt.appendChild(statusBadge(p.status));
-      tdSt.appendChild(hideButton(p));
+      // 숨기기/보이기는 수금완료 탭에서만 — 진행중(미수금·부분수금) 탭 표에는 붙이지 않는다.
+      if (state.paidView) tdSt.appendChild(hideButton(p));
       tr.appendChild(tdSt);
 
       tr.appendChild(make('td', 'c-date', p.last_payment_date || '-'));
@@ -2056,7 +2057,8 @@
       badges.appendChild(statusBadge(p.status));
       tags.appendChild(badges);
       // 수금완료 배지 바로 아래 — 이 프로젝트를 위쪽 프로젝트 필터에서 숨기거나 다시 보이게 한다.
-      tags.appendChild(hideButton(p));
+      // 수금완료 탭에서만 보여 주고, 진행중(미수금·부분수금) 탭 카드에는 붙이지 않는다.
+      if (state.paidView) tags.appendChild(hideButton(p));
       top.appendChild(tags);
       card.appendChild(top);
 
