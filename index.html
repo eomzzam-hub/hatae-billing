@@ -9,7 +9,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="하태이엔텍">
-<meta name="app-build" content="20261206-4">
+<meta name="app-build" content="20261206-5">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
@@ -256,11 +256,14 @@
   .wobtn[disabled]{opacity:.5;}
   .c-status .wobtn{margin-right:5px;}
 
-  /* 프로젝트 숨기기/보이기 — 상태 배지 아래 작은 버튼. 숨기면 위쪽 프로젝트 필터 목록에서만 빠진다. */
+  /* 프로젝트 필터 제외/포함 — 상태 배지와 똑같은 크기(글자·패딩·모서리)의 버튼. 수금완료 배지 바로 아래에 같은 폭으로 붙는다.
+     제외해도 카드·표에는 그대로 남고 위쪽 프로젝트 필터 목록에서만 빠진다.
+     .badge 는 테두리가 없어서, 1px 테두리만큼 패딩을 줄여(padding 3px 8px → 2px 7px) 전체 크기를 배지와 같게 맞춘다. */
   .hidebtn{
-    appearance:none;-webkit-appearance:none;font-family:inherit;font-size:10.5px;font-weight:800;
-    letter-spacing:-.01em;line-height:1.3;padding:3px 7px;border-radius:999px;
-    border:1px solid var(--line);background:transparent;color:var(--faint);
+    appearance:none;-webkit-appearance:none;font-family:inherit;
+    display:inline-block;font-size:11px;font-weight:800;line-height:inherit;
+    letter-spacing:-.01em;padding:2px 7px;border-radius:999px;
+    border:1px solid var(--line);background:transparent;color:var(--muted);
     cursor:pointer;white-space:nowrap;
   }
   .hidebtn:active{background:var(--line2);color:var(--text);}
@@ -288,7 +291,7 @@
   .pcard:last-child{border-bottom:none;}
   .pcard:active{background:var(--panel2);}
   .pc-top{display:flex;align-items:flex-start;gap:8px;}
-  /* 우상단 — 배지 줄(단수 절사·수금완료)과 그 아래 숨기기/보이기 버튼을 세로로 쌓는다 */
+  /* 우상단 — 배지 줄(단수 절사·수금완료)과 그 아래 필터제외/필터포함 버튼을 세로로 쌓는다 */
   .pc-tags{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:0 0 auto;}
   .pc-badges{display:flex;align-items:center;justify-content:flex-end;gap:5px;flex-wrap:wrap;}
   .pc-name{font-weight:800;font-size:15px;letter-spacing:-.02em;flex:1;min-width:0;word-break:break-all;}
@@ -1445,7 +1448,7 @@
   }
 
   // 프로젝트 선택지 — 등록된 프로젝트명을 중복 없이 가나다순으로.
-  // 카드에서 '숨기기'한 프로젝트는 이 목록에서만 빼고, 카드 자체는 그대로 보여 준다(보이기 버튼을 다시 눌러야 하므로).
+  // 카드에서 '필터제외'한 프로젝트는 이 목록에서만 빼고, 카드 자체는 그대로 보여 준다(필터포함 버튼을 다시 눌러야 하므로).
   function projectList(){
     var ps = allProjects(), seen = {}, out = [], hidden = hiddenNames();
     for (var i = 0; i < ps.length; i++){
@@ -1456,8 +1459,8 @@
     return out;
   }
 
-  /* ------------------------------------------------------------ 프로젝트 숨기기 */
-  // 숨긴 프로젝트명은 이 기기의 localStorage 에 남긴다 — 새로고침·앱 재실행 뒤에도 유지된다.
+  /* ------------------------------------------------------------ 프로젝트 필터 제외 */
+  // 필터에서 제외한 프로젝트명은 이 기기의 localStorage 에 남긴다 — 새로고침·앱 재실행 뒤에도 유지된다.
   var HIDDEN_KEY = 'hatae_hidden_projects';
 
   function hiddenNames(){
@@ -1480,7 +1483,7 @@
     try { localStorage.setItem(HIDDEN_KEY, JSON.stringify(list)); } catch (e) {}
   }
 
-  // 숨기기 ↔ 보이기. 숨긴 프로젝트가 지금 필터로 골라져 있으면 '전체'로 돌려 빈 화면에 갇히지 않게 한다.
+  // 필터제외 ↔ 필터포함. 제외한 프로젝트가 지금 필터로 골라져 있으면 '전체'로 돌려 빈 화면에 갇히지 않게 한다.
   function toggleHiddenProject(name){
     var n = String(name || '');
     if (!n) return false;
@@ -1492,17 +1495,17 @@
     saveHiddenNames(list);
     if (hide && state.project === n) state.project = '';
     render();
-    toast(hide ? ('「' + n + '」 프로젝트 필터에서 숨겼습니다') : ('「' + n + '」 프로젝트 필터에 다시 보입니다'));
+    toast(hide ? ('「' + n + '」 프로젝트 필터에서 제외했습니다') : ('「' + n + '」 프로젝트 필터에 포함했습니다'));
     return hide;
   }
 
-  // 카드·표의 상태 배지 아래에 붙는 숨기기/보이기 버튼
+  // 카드·표의 상태 배지 아래에 붙는 필터제외/필터포함 버튼
   function hideButton(p){
     var name = String((p && p.name) || '');
     var hidden = isHiddenName(name);
-    var b = make('button', 'hidebtn' + (hidden ? ' on' : ''), hidden ? '보이기' : '숨기기');
+    var b = make('button', 'hidebtn' + (hidden ? ' on' : ''), hidden ? '필터포함' : '필터제외');
     b.type = 'button';
-    b.title = hidden ? '위쪽 프로젝트 필터에 다시 보이기' : '위쪽 프로젝트 필터에서 숨기기';
+    b.title = hidden ? '위쪽 프로젝트 필터에 다시 포함' : '위쪽 프로젝트 필터에서 제외';
     b.setAttribute('aria-label', b.title);
     b.setAttribute('aria-pressed', hidden ? 'true' : 'false');
     b.addEventListener('click', function(e){
@@ -2005,7 +2008,7 @@
       if (lateRow !== null) tdSt.appendChild(make('span', 'badge overdue', '+' + lateRow));
       if (canWriteOff(p)) tdSt.appendChild(writeoffButton(p));
       tdSt.appendChild(statusBadge(p.status));
-      // 숨기기/보이기는 수금완료 탭에서만 — 진행중(미수금·부분수금) 탭 표에는 붙이지 않는다.
+      // 필터제외/필터포함은 수금완료 탭에서만 — 진행중(미수금·부분수금) 탭 표에는 붙이지 않는다.
       if (state.paidView) tdSt.appendChild(hideButton(p));
       tr.appendChild(tdSt);
 
@@ -2056,7 +2059,7 @@
       if (canWriteOff(p)) badges.appendChild(writeoffButton(p));
       badges.appendChild(statusBadge(p.status));
       tags.appendChild(badges);
-      // 수금완료 배지 바로 아래 — 이 프로젝트를 위쪽 프로젝트 필터에서 숨기거나 다시 보이게 한다.
+      // 수금완료 배지 바로 아래 — 이 프로젝트를 위쪽 프로젝트 필터에서 제외하거나 다시 포함한다.
       // 수금완료 탭에서만 보여 주고, 진행중(미수금·부분수금) 탭 카드에는 붙이지 않는다.
       if (state.paidView) tags.appendChild(hideButton(p));
       top.appendChild(tags);
