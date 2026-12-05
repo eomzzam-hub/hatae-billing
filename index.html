@@ -504,6 +504,25 @@
   .pickbtn.on{background:var(--panel2);border-color:var(--accent);color:var(--text);}
   .pickbtn.on b{color:var(--accent);}
   .pickbtn.on span{color:var(--accent);}
+
+  /* ---------- 확인창(앱 안 confirm) ---------- */
+  /* 안드로이드 크롬/PWA 의 기본 confirm() 위에 붙던 "도메인 내용:" 출처 헤더 대신 쓰는 대화상자.
+     문구·버튼(취소/확인)은 그대로 두고, 다크/라이트 테마 변수만 따른다. */
+  .backdrop.confirm{z-index:90;align-items:center;padding:20px;animation:fadein .14s ease-out;}
+  @keyframes fadein{from{opacity:0}to{opacity:1}}
+  .cbox{
+    width:100%;max-width:340px;background:var(--panel);
+    border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);
+    padding:20px 18px 16px;animation:cpop .16s ease-out;
+  }
+  @keyframes cpop{from{transform:scale(.96);opacity:.5}to{transform:scale(1);opacity:1}}
+  .cmsg{
+    margin:0;font-size:14.5px;font-weight:700;line-height:1.55;letter-spacing:-.01em;
+    color:var(--text);text-align:center;word-break:keep-all;overflow-wrap:anywhere;
+    font-variant-numeric:tabular-nums;
+  }
+  .cacts{display:flex;gap:8px;margin-top:18px;}
+  .cacts .btn{flex:1 1 0;justify-content:center;padding:11px 10px;font-size:13.5px;border-radius:11px;}
 </style>
 </head>
 <body>
@@ -768,6 +787,17 @@
   </div>
 </div>
 
+<!-- 확인창 — 브라우저 기본 confirm() 대신. 문구는 confirmMsg 에 들어가고 버튼은 취소/확인. -->
+<div class="backdrop confirm" id="confirmBox" aria-hidden="true">
+  <div class="cbox" role="dialog" aria-modal="true" aria-labelledby="confirmMsg">
+    <p class="cmsg" id="confirmMsg"></p>
+    <div class="cacts">
+      <button class="btn" id="confirmCancel" type="button">취소</button>
+      <button class="btn primary" id="confirmOk" type="button">확인</button>
+    </div>
+  </div>
+</div>
+
 <script>
 /* ----------------------------------------------------------------
    당겨서 새로고침 (Pull-to-Refresh) — 화면·앱 상태에 기대지 않는 작은 모듈.
@@ -926,6 +956,135 @@
   }
 
   global.createPullToRefresh = createPull;
+})(typeof window !== 'undefined' ? window : this);
+
+/* ----------------------------------------------------------------
+   확인창(confirm) — 브라우저 기본 confirm() 대신 쓰는 앱 안 대화상자.
+   안드로이드 크롬/PWA 에서 기본 confirm() 은 화면 위에
+   "eomzzam-hub.github.io 내용:" 처럼 출처를 달고 뜨므로 그 자리를 대신한다.
+   화면·앱 상태에 기대지 않는 작은 모듈이라 따로 떼어 시험할 수 있다.
+   ask(문구) 는 고른 결과(true=확인, false=취소)를 Promise 로 돌려준다.
+   ---------------------------------------------------------------- */
+(function (global) {
+  'use strict';
+
+  function createConfirmDialog(o) {
+    o = o || {};
+    var el = o.el || null;
+    var msgEl = o.msgEl || null;
+    var okBtn = o.okBtn || null;
+    var cancelBtn = o.cancelBtn || null;
+    var body = o.body || null;
+    var getActive = o.getActiveElement || function () { return null; };
+
+    var s = { open: false, locked: false, promise: null, resolve: null, lastFocus: null };
+
+    function focusEl(node) {
+      if (!node || !node.focus) return;
+      try { node.focus(); } catch (e) { /* 포커스가 안 잡히면 그냥 둔다 */ }
+    }
+
+    function lockBody() {
+      if (!body || !body.classList) return;
+      s.locked = body.classList.contains('locked');
+      if (!s.locked) body.classList.add('locked');
+    }
+
+    function unlockBody() {
+      if (!body || !body.classList) return;
+      if (!s.locked) body.classList.remove('locked');   // 원래 잠겨 있던 화면이면 그대로 둔다
+      s.locked = false;
+    }
+
+    // 고른 결과를 기다리던 쪽에 넘기고 창을 닫는다. 여러 번 불러도 한 번만 처리한다.
+    function close(ok) {
+      if (!s.open) return;
+      s.open = false;
+      var resolve = s.resolve;
+      var prev = s.lastFocus;
+      s.resolve = null;
+      s.promise = null;
+      s.lastFocus = null;
+      if (el && el.classList) el.classList.remove('show');
+      if (el && el.setAttribute) el.setAttribute('aria-hidden', 'true');
+      unlockBody();
+      focusEl(prev);
+      if (resolve) resolve(!!ok);
+    }
+
+    // 창을 열고 답을 기다린다. 이미 열려 있으면 겹쳐 열지 않고 그 답을 그대로 돌려준다.
+    function ask(message, opts) {
+      opts = opts || {};
+      if (s.open) return s.promise;
+      if (msgEl) msgEl.textContent = String(message === undefined || message === null ? '' : message);
+      if (cancelBtn) cancelBtn.textContent = opts.cancelText || '취소';
+      if (okBtn) {
+        okBtn.textContent = opts.okText || '확인';
+        okBtn.className = 'btn ' + (opts.tone === 'danger' ? 'danger' : 'primary');
+      }
+      s.open = true;
+      s.lastFocus = getActive();
+      s.promise = new Promise(function (resolve) { s.resolve = resolve; });
+      if (el && el.classList) el.classList.add('show');
+      if (el && el.setAttribute) el.setAttribute('aria-hidden', 'false');
+      lockBody();
+      // 실수로 Enter 를 눌러 실행되지 않도록 '취소' 에 먼저 포커스를 둔다.
+      focusEl(opts.focusOk ? okBtn : cancelBtn);
+      return s.promise;
+    }
+
+    function hasNode(list, node) {
+      for (var i = 0; i < list.length; i++) if (list[i] === node) return true;
+      return false;
+    }
+
+    // Esc = 취소, Tab 은 창 안에서만 돈다(배경 버튼으로 빠져나가지 않게).
+    function onKey(e) {
+      if (!s.open || !e) return;
+      if (e.key === 'Escape') {
+        if (e.preventDefault) e.preventDefault();
+        if (e.stopPropagation) e.stopPropagation();
+        close(false);
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      var list = [];
+      if (cancelBtn) list.push(cancelBtn);
+      if (okBtn) list.push(okBtn);
+      if (!list.length) return;
+      var cur = getActive();
+      var first = list[0];
+      var last = list[list.length - 1];
+      if (!cur || !hasNode(list, cur)) {
+        if (e.preventDefault) e.preventDefault();
+        focusEl(e.shiftKey ? last : first);
+        return;
+      }
+      if (e.shiftKey && cur === first) {
+        if (e.preventDefault) e.preventDefault();
+        focusEl(last);
+      } else if (!e.shiftKey && cur === last) {
+        if (e.preventDefault) e.preventDefault();
+        focusEl(first);
+      }
+    }
+
+    if (okBtn && okBtn.addEventListener) okBtn.addEventListener('click', function () { close(true); });
+    if (cancelBtn && cancelBtn.addEventListener) cancelBtn.addEventListener('click', function () { close(false); });
+    if (el && el.addEventListener) {
+      // 딤 처리된 바깥을 누르면 취소 — 창 안쪽을 누른 것은 그대로 둔다.
+      el.addEventListener('click', function (e) { if (e && e.target === el) close(false); });
+      el.addEventListener('keydown', onKey);
+    }
+
+    return {
+      ask: ask,
+      close: close,
+      isOpen: function () { return s.open; }
+    };
+  }
+
+  global.createConfirmDialog = createConfirmDialog;
 })(typeof window !== 'undefined' ? window : this);
 </script>
 
@@ -1824,6 +1983,20 @@
     return d;
   }
 
+  /* ------------------------------------------------------------ 확인창 */
+  // 브라우저 기본 confirm() 은 안드로이드 크롬/PWA 에서 "eomzzam-hub.github.io 내용:" 출처
+  // 헤더를 달고 뜬다. 같은 문구·버튼(취소/확인)을 앱 다크 테마 대화상자로 띄운다.
+  var confirmDlg = window.createConfirmDialog({
+    el: $('confirmBox'),
+    msgEl: $('confirmMsg'),
+    okBtn: $('confirmOk'),
+    cancelBtn: $('confirmCancel'),
+    body: document.body,
+    getActiveElement: function(){ return document.activeElement; }
+  });
+
+  function askConfirm(message, opts){ return confirmDlg.ask(message, opts); }
+
   /* ------------------------------------------------------------ 단수 절사 */
   // 카드·표의 상태 배지 왼쪽에 붙는 작은 버튼 — 조건이 맞을 때만 만든다.
   function writeoffButton(p){
@@ -1844,21 +2017,29 @@
   function writeOffRound(p){
     if (!canWriteOff(p)){ toast('단수 절사할 수 있는 상태가 아닙니다'); return; }
     if (state.woBusy) return;
+    var pid = p.id;
     var left = Number(p.remaining) || 0;
-    if (!window.confirm('남은 금액 ' + fmtWon(left) + '을 단수 절사로 정리할까요?')) return;
-    state.woBusy = true;
-    // 10초 주기·화면 복귀 새로고침의 옛 응답이 결과를 되돌리지 않게 한다.
-    invalidateLoads();
-    api('writeOffRound', p.id).then(function(res){
-      return loadData().then(function(){
+    askConfirm('남은 금액 ' + fmtWon(left) + '을 단수 절사로 정리할까요?').then(function(ok){
+      if (!ok) return;
+      // 창을 띄운 사이 10초 주기 새로고침이 데이터를 바꿨을 수 있으니 한 번 더 확인한다.
+      var now = findProject(pid);
+      if (!now || !canWriteOff(now)){ toast('단수 절사할 수 있는 상태가 아닙니다'); return; }
+      if (state.woBusy) return;
+      left = Number(now.remaining) || 0;
+      state.woBusy = true;
+      // 10초 주기·화면 복귀 새로고침의 옛 응답이 결과를 되돌리지 않게 한다.
+      invalidateLoads();
+      api('writeOffRound', pid).then(function(res){
+        return loadData().then(function(){
+          state.woBusy = false;
+          var after = (res && res.id) ? findProject(res.id) : null;
+          if (after && Number(after.remaining) <= 0) toast('단수 ' + fmtWon(left) + ' 절사 완료');
+          else toast('단수 절사로 정리했습니다');
+        });
+      }).catch(function(err){
         state.woBusy = false;
-        var now = (res && res.id) ? findProject(res.id) : null;
-        if (now && Number(now.remaining) <= 0) toast('단수 ' + fmtWon(left) + ' 절사 완료');
-        else toast('단수 절사로 정리했습니다');
+        toast((err && err.message) || '단수 절사하지 못했습니다');
       });
-    }).catch(function(err){
-      state.woBusy = false;
-      toast((err && err.message) || '단수 절사하지 못했습니다');
     });
   }
 
@@ -1926,6 +2107,7 @@
     var st = (e && e.state) || {};
     // 모달 entry 로 앞으로 들어온 경우(사파리 등)에는 닫을 것이 없다.
     if (st.hatae === 'sheet' || st.hatae === 'pick') return;
+    if (confirmDlg.isOpen()){ confirmDlg.close(false); ensureGuard(); return; }
     if (isPickOpen()){ closePick(true); return; }
     if (state.open){ closeSheetByBack(); return; }
     if (nav.exitArmed){ disarmExit(); return; }
@@ -2593,6 +2775,7 @@
     if (isLocked()) return true;
     if (!currentPin) return true;
     if (state.open) return true;          // 상세·입력 시트
+    if (confirmDlg.isOpen()) return true; // 확인창
     if (isPickOpen()) return true;        // 내 아이디 선택 창
     if (state.taxPickOpen) return true;   // 세금계산서 발행일 고르는 창
     if (state.taxSaving) return true;     // 세금계산서 저장 중
@@ -2899,6 +3082,7 @@
     });
     document.addEventListener('keydown', function(e){
       if (e.key !== 'Escape') return;
+      if (confirmDlg.isOpen()){ confirmDlg.close(false); return; }
       if (isPickOpen()){ closePick(false); return; }
       if (state.open) closeSheet();
     });
