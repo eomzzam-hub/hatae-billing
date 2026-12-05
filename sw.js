@@ -1,6 +1,6 @@
 // 하태이엔텍 수금 관리 — Service Worker
 // 홈화면 앱(WebAPK) 설치 조건을 채우고, 인터넷이 끊기면 마지막 화면을 보여 준다.
-var CACHE = 'hatae-billing-v1';
+var CACHE = 'hatae-billing-v2';
 var ASSETS = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-180.png'];
 
 self.addEventListener('install', function (e) {
