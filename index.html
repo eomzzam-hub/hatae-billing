@@ -9,7 +9,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="하태이엔텍">
-<meta name="app-build" content="20261206-2">
+<meta name="app-build" content="20261206-3">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
@@ -1171,6 +1171,10 @@
   // 수금 메모 입력칸 — 어느 수금을 고치고 있는지(id)와 입력 중인 내용(draft).
   // 10초 주기 새로고침이 목록을 다시 그려도 입력하던 글이 남아 있게 한다.
   var memoEdit = { id: null, draft: '' };
+
+  // 마지막으로 화면을 만진 시각 — 10초 주기 새로고침이 탭 도중에 목록을 갈아 버려
+  // 누른 것이 사라지는 일(발행일을 한 번 더 고르게 되던 원인)을 막는다.
+  var lastTouchAt = 0;
 
   // 저장이 끝나기 전에 도착한 옛 응답이 방금 고친 메모를 되돌리지 않게 붙들어 두는 값(수금 id → 메모)
   var pendingMemo = {};
@@ -3004,7 +3008,9 @@
       if (touchSheet && state.open && state.mode === 'edit' && state.pid != null){
         // 세금계산서 발행일을 고르는 중이거나 저장 중이면 목록을 다시 그리지 않는다 — 입력칸이 사라지거나
         // 방금 고른 날짜가 옛 값으로 되돌아가는 일을 막는다. 수금 메모를 입력하는 동안도 마찬가지다.
-        if (!state.dirty && !state.taxPickOpen && !state.taxSaving && !taxDateFocused() && memoEdit.id === null){
+        // 손을 댄 직후(2초)에는 이번 차례를 거른다 — 누르는 도중에 입력칸이 교체되면 그 탭이 사라진다.
+        if (!state.dirty && !state.taxPickOpen && !state.taxSaving && !taxDateFocused() &&
+            memoEdit.id === null && (Date.now() - lastTouchAt) > 2000){
           fillSheet(false);
         } else if (ok) {
           var p = findProject(state.pid);
@@ -3380,6 +3386,11 @@
       armDelete($('delBtn'), '삭제', '정말 삭제?', deleteProject);
     });
     $('addPayBtn').addEventListener('click', addPayment);
+
+    // 방금 손을 댔는지 기록 — 10초 주기 새로고침이 누르는 도중에 목록을 갈아 버리지 않게 한다.
+    ['pointerdown', 'touchstart', 'mousedown', 'keydown'].forEach(function(t){
+      document.addEventListener(t, function(){ lastTouchAt = Date.now(); }, { passive: true, capture: true });
+    });
 
     $('backdrop').addEventListener('click', function(e){
       if (e.target === $('backdrop')) closeSheet();
