@@ -9,7 +9,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="하태이엔텍">
-<meta name="app-build" content="20261210-2">
+<meta name="app-build" content="20261210-3">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
@@ -191,6 +191,11 @@
   }
   .scopebar .st-cell.got .v{color:var(--paid);}
   .scopebar .st-cell.left .v{color:var(--unpaid);}
+  /* 현장경비를 적은 건이 범위에 있으면 두 칸(현장경비 합계·순액 합계)이 더 붙는다.
+     4칸이던 줄을 3칸으로 바꿔 두 줄(3+3)로 접히게 하고, 폰의 2칸 줄은 그대로 3줄이 된다. */
+  .scopebar .st-grid.exp{grid-template-columns:repeat(3,1fr);}
+  .scopebar .st-cell.exp .v{color:var(--muted);}
+  .scopebar .st-cell.net .v{color:var(--paid);}
   /* 정산 복사 — 프로젝트를 하나 골랐을 때만 소계 머리 오른쪽 끝에 붙는다.
      좁은 화면에서 머리가 두 줄로 접히면 버튼만 다음 줄 오른쪽에 정렬된다. */
   .scopebar .st-head .copybtn{
@@ -1309,9 +1314,32 @@
     return String((p && p.expense_memo) || '').trim();
   }
 
-  // 순액 = 받은 금액 - 현장경비
+  // 같은 프로젝트명(의령 기술진단처럼 공종이 나뉜 건 포함)의 받은 금액 합계·현장경비 합계.
+  // 프로젝트 필터와 같은 기준 — 이름을 그대로 비교한다(공백/대소문자도 구분).
+  // 현장경비를 공종 하나에만 적어도 순액은 그 프로젝트 전체에서 빼야 맞으므로 여기서 모은다.
+  function expenseGroupOf(name){
+    var ps = (state.data && state.data.projects) || [];
+    var key = String(name == null ? '' : name);
+    var got = 0, exp = 0, n = 0;
+    for (var i = 0; i < ps.length; i++){
+      if (String(ps[i] && ps[i].name || '') !== key) continue;
+      got += Number(ps[i].received) || 0;
+      exp += expenseOf(ps[i]);
+      n++;
+    }
+    return { received: got, expense: exp, count: n, net: got - exp };
+  }
+
+  // 순액 = 같은 프로젝트명 전체 공종의 받은 금액 합계 - 현장경비 합계
   function expenseNetOf(p){
-    return (Number(p && p.received) || 0) - expenseOf(p);
+    return expenseGroupOf(p && p.name).net;
+  }
+
+  // 범위 안 건들의 현장경비 합계 (0이면 소계에 경비·순액 칸을 붙이지 않는다)
+  function sumExpense(list){
+    var n = 0;
+    for (var i = 0; i < list.length; i++) n += expenseOf(list[i]);
+    return n;
   }
 
   // 단수 절사 버튼 — 수금완료(완납)이면서 남은 금액이 0보다 크고 50만 원 이하로 남아 있을 때만.
@@ -1896,6 +1924,13 @@
         woSum > 0 ? ('단수 절사 -' + fmtNum(woSum)) : ''));
       grid.appendChild(stCell('받은 금액 합계', fmtWon(sumOf(vis, 'received')), 'got'));
       grid.appendChild(stCell('남은 금액 합계', fmtWon(sumOf(vis, 'remaining')), 'left'));
+      // 현장경비를 적은 건이 이 범위에 있으면 — 경비 합계와 순액(받은 금액 - 현장경비)을 두 칸 더.
+      var expSum = sumExpense(vis);
+      if (expSum > 0){
+        grid.classList.add('exp');
+        grid.appendChild(stCell('현장경비 합계', fmtWon(expSum), 'exp'));
+        grid.appendChild(stCell('순액 합계', fmtWon(sumOf(vis, 'received') - expSum), 'net'));
+      }
       sub.appendChild(grid);
       box.appendChild(sub);
     }
@@ -1942,6 +1977,12 @@
     lines.push('합계 금액: ' + fmtWon(sumOf(vis, 'total')));
     lines.push('VAT포함 합계: ' + fmtWon(sumNet(vis)));
     lines.push('받은 금액: ' + fmtWon(sumOf(vis, 'received')));
+    // 현장경비를 적은 건이 있으면 경비와 순액도 함께 — 없으면 기존 그대로 네 줄.
+    var expSum = sumExpense(vis);
+    if (expSum > 0){
+      lines.push('현장경비: ' + fmtWon(expSum));
+      lines.push('순액: ' + fmtWon(sumOf(vis, 'received') - expSum));
+    }
     lines.push('남은 금액: ' + fmtWon(sumOf(vis, 'remaining')));
     return lines.join('\n');
   }
@@ -2125,10 +2166,13 @@
       var exp = expenseOf(p);
       if (exp > 0){
         var expMemo = expenseMemoOf(p);
+        var grp = expenseGroupOf(p.name);
         var expLine = make('div', 'pc-exp');
         expLine.appendChild(make('span', '', '현장경비 : ' + fmtWon(exp) +
           (expMemo ? ' (' + expMemo + ')' : '') + ' → '));
-        expLine.appendChild(make('span', 'exp-net', '순액 : ' + fmtWon(expenseNetOf(p))));
+        // 공종이 둘 이상인 프로젝트는 그 카드의 받은 금액이 아니라 전체 공종 합산에서 뺀다.
+        expLine.appendChild(make('span', 'exp-net', (grp.count > 1 ? '순액(전체) : ' : '순액 : ') +
+          fmtWon(grp.net)));
         card.appendChild(expLine);
       }
 
@@ -3244,10 +3288,15 @@
     });
   }
 
+  // 새 버전 확인과 데이터 새로 받기를 같이 보낸다 — 예전에는 새 버전 확인(fetch)이 끝나야
+  // 데이터를 받기 시작해 두 번의 왕복을 꼬리물기로 기다렸다(새로고침이 느리던 이유).
+  // 새 버전이 없으면 데이터만 바로 반영하고, 있으면 checkAppUpdate 가 화면을 다시 연다.
   function manualRefresh(){
-    return checkAppUpdate().then(function(reloading){
-      if (reloading) return true;
-      return refresh(true);
+    var updating = checkAppUpdate();
+    var loading = refresh(true);
+    return Promise.all([updating, loading]).then(function(res){
+      if (res[0]) return true;   // 새 버전 → 이미 location.reload() 됐다
+      return res[1];             // 상단 알약이 '완료/실패'를 이 값으로 가른다
     });
   }
 
