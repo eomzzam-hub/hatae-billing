@@ -9,7 +9,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="하태이엔텍">
-<meta name="app-build" content="20261206-5">
+<meta name="app-build" content="20261210-1">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
@@ -311,6 +311,9 @@
   .pc-survey b{font-weight:700;color:var(--text);}
   .pc-survey b.todo{color:var(--faint);font-weight:600;}
   .pc-foot{margin-top:7px;font-size:11.5px;color:var(--faint);display:flex;justify-content:space-between;gap:8px;}
+  /* 현장경비 — 경비를 적은 카드만 '최근 수금' 줄 아래에 한 줄로 보여 준다. */
+  .pc-exp{margin-top:4px;font-size:11.5px;color:var(--muted);font-weight:700;line-height:1.4;font-variant-numeric:tabular-nums;word-break:break-all;}
+  .pc-exp .exp-net{color:var(--text);}
 
   .empty{padding:38px 18px;text-align:center;color:var(--muted);font-size:14px;}
   .empty b{display:block;color:var(--text);font-size:15px;margin-bottom:6px;}
@@ -747,18 +750,33 @@
             <span class="qty-wrap" id="qtyWrap" data-unit=""><input type="text" id="fQty" inputmode="decimal" maxlength="12" placeholder="1"></span>
           </label>
         </div>
-        <div class="f">
-          <div class="f-head">
-            <span class="flabel">금액</span>
-            <button class="linkbtn hide" id="amtAuto" type="button">단가×물량으로</button>
+        <div class="frow">
+          <div class="f">
+            <div class="f-head">
+              <span class="flabel">금액</span>
+              <button class="linkbtn hide" id="amtAuto" type="button">단가×물량으로</button>
+            </div>
+            <span class="amount-wrap"><input type="text" id="fAmount" inputmode="numeric" maxlength="15" placeholder="단가 × 물량"></span>
+            <div class="fhint" id="amtHint">단가 × 물량으로 자동 계산됩니다.</div>
           </div>
-          <span class="amount-wrap"><input type="text" id="fAmount" inputmode="numeric" maxlength="15" placeholder="단가 × 물량"></span>
-          <div class="fhint" id="amtHint">단가 × 물량으로 자동 계산됩니다. 금액을 직접 고쳐도 됩니다.</div>
+          <div class="f">
+            <div class="f-head">
+              <span class="flabel">금액(VAT포함)</span>
+            </div>
+            <span class="amount-wrap"><input type="text" id="fVat" readonly tabindex="-1" aria-label="금액(VAT포함) 자동 계산"></span>
+            <div class="fhint">부가세 10%를 더해 자동 계산됩니다.</div>
+          </div>
         </div>
-        <div class="f">
-          <span>금액(VAT포함)</span>
-          <span class="amount-wrap"><input type="text" id="fVat" readonly tabindex="-1" aria-label="금액(VAT포함) 자동 계산"></span>
-          <div class="fhint">금액 × 1.1로 자동 계산됩니다.</div>
+        <!-- 현장경비 — 금액과 별개로 현장에서 쓴 돈. 비고 바로 위에 경비와 내용을 한 줄로. -->
+        <div class="frow">
+          <label class="f">
+            <span>현장경비</span>
+            <span class="amount-wrap"><input type="text" id="fExpense" inputmode="numeric" maxlength="15" placeholder="0" aria-label="현장경비"></span>
+          </label>
+          <label class="f">
+            <span>내용</span>
+            <input type="text" id="fExpenseMemo" maxlength="80" placeholder="경비 내용(선택)" aria-label="현장경비 내용">
+          </label>
         </div>
         <label class="f">
           <span>비고</span>
@@ -1278,6 +1296,20 @@
 
   function writeoffOf(p){
     return Math.max(0, Number(p && p.writeoff) || 0);
+  }
+
+  // 현장경비 — 서버가 expense 를 안 주는 옛 배포에서도 0 으로 본다.
+  function expenseOf(p){
+    return Math.max(0, Number(p && p.expense) || 0);
+  }
+
+  function expenseMemoOf(p){
+    return String((p && p.expense_memo) || '').trim();
+  }
+
+  // 순액 = 받은 금액 - 현장경비
+  function expenseNetOf(p){
+    return (Number(p && p.received) || 0) - expenseOf(p);
   }
 
   // 단수 절사 버튼 — 수금완료(완납)이면서 남은 금액이 0보다 크고 50만 원 이하로 남아 있을 때만.
@@ -2078,6 +2110,18 @@
       foot.appendChild(make('span', '', '수금 ' + (p.payment_count || 0) + '건'));
       card.appendChild(foot);
 
+      // 현장경비를 적은 카드만 — 최근 수금 줄 아래에 경비·내용과 순액(받은 금액 - 경비)을 보여 준다.
+      // 내용을 비워 두면 괄호 부분만 빼고 적는다.
+      var exp = expenseOf(p);
+      if (exp > 0){
+        var expMemo = expenseMemoOf(p);
+        var expLine = make('div', 'pc-exp');
+        expLine.appendChild(make('span', '', '현장경비 : ' + fmtWon(exp) +
+          (expMemo ? ' (' + expMemo + ')' : '') + ' → '));
+        expLine.appendChild(make('span', 'exp-net', '순액 : ' + fmtWon(expenseNetOf(p))));
+        card.appendChild(expLine);
+      }
+
       card.addEventListener('click', function(){ openSheet(p.id); });
       card.addEventListener('keydown', function(e){
         if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); openSheet(p.id); }
@@ -2343,6 +2387,9 @@
       ? ''
       : (state.amountTouched ? thousands(p.amount) : thousands(p.total));
     $('fMemo').value = creating ? '' : p.memo;
+    // 현장경비·내용 — 옛 서버(Code_gs-9 이하) 응답에는 이 필드가 없어도 빈칸으로 둔다.
+    $('fExpense').value = (creating || !expenseOf(p)) ? '' : thousands(expenseOf(p));
+    $('fExpenseMemo').value = creating ? '' : expenseMemoOf(p);
 
     $('paysSection').classList.toggle('hide', creating);
     $('delBtn').classList.toggle('hide', creating);
@@ -2389,7 +2436,7 @@
     var hint = $('amtHint');
     hint.textContent = custom
       ? '직접 입력한 금액입니다. 단가·물량과 따로 저장됩니다.'
-      : '단가 × 물량으로 자동 계산됩니다. 금액을 직접 고쳐도 됩니다.';
+      : '단가 × 물량으로 자동 계산됩니다.';
     hint.classList.toggle('custom', custom);
     applyQtyUnit();
   }
@@ -3150,7 +3197,9 @@
       unit_price: wonFromInput($('fUnit').value),
       quantity: qtyText === '' ? 1 : qtyFromInput(qtyText),
       amount: state.amountTouched ? wonFromInput($('fAmount').value) : null,
-      memo: $('fMemo').value.trim()
+      memo: $('fMemo').value.trim(),
+      expense: wonFromInput($('fExpense').value),
+      expense_memo: $('fExpenseMemo').value.trim()
     };
     var btn = $('saveBtn');
     btn.disabled = true;
@@ -3163,8 +3212,14 @@
           toast('저장했습니다');
           return null;
         }
+        var saved = findProject(state.pid);
         fillSheet(true);
-        toast(creating ? '프로젝트를 추가했습니다' : '저장했습니다');
+        // 현장경비를 적었는데 서버가 그 값을 돌려주지 않으면 Code.gs 가 옛 배포다 — 재배포 안내.
+        if (body.expense > 0 && saved.expense === undefined){
+          toast('현장경비는 서버(Code.gs)를 새 버전으로 배포한 뒤 저장됩니다');
+        } else {
+          toast(creating ? '프로젝트를 추가했습니다' : '저장했습니다');
+        }
         return null;
       });
     }).catch(function(err){
@@ -3430,6 +3485,9 @@
     bindAmountInput($('fUnit'), true);
     bindQtyInput($('fQty'));
     bindEditableAmount($('fAmount'));
+    // 현장경비 — 숫자만 남기고 천단위 콤마, 저장 버튼으로 함께 저장된다.
+    bindAmountInput($('fExpense'), false);
+    $('fExpenseMemo').addEventListener('input', function(){ state.dirty = true; });
     $('amtAuto').addEventListener('click', function(){
       state.amountTouched = false;
       state.dirty = true;
