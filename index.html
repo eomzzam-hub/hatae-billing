@@ -9,7 +9,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="하태이엔텍">
-<meta name="app-build" content="20261210-4">
+<meta name="app-build" content="20261210-5">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
@@ -191,9 +191,12 @@
   }
   .scopebar .st-cell.got .v{color:var(--paid);}
   .scopebar .st-cell.left .v{color:var(--unpaid);}
-  /* 현장경비를 적은 건이 범위에 있으면 두 칸(현장경비 합계·순액 합계)이 더 붙는다.
+  /* 수금완료 탭에서 현장경비를 적은 건이 범위에 있으면 두 칸(현장경비 합계·순액 합계)이 더 붙는다.
      4칸이던 줄을 3칸으로 바꿔 두 줄(3+3)로 접히게 하고, 폰의 2칸 줄은 그대로 3줄이 된다. */
   .scopebar .st-grid.exp{grid-template-columns:repeat(3,1fr);}
+  /* 진행중(부분수금·미수금) 탭은 순액 없이 경비 한 칸만 붙어 다섯 칸 — 넓은 화면은 다섯 열,
+     좁아지면 두 열로 접고 마지막 경비 칸이 남는 자리를 다 차지한다(빈 칸 없이). */
+  .scopebar .st-grid.exp5{grid-template-columns:repeat(5,1fr);}
   .scopebar .st-cell.exp .v{color:var(--muted);}
   .scopebar .st-cell.net .v{color:var(--paid);}
   /* 정산 복사 — 프로젝트를 하나 골랐을 때만 소계 머리 오른쪽 끝에 붙는다.
@@ -203,6 +206,10 @@
     font-size:11.5px;font-weight:800;padding:6px 10px;border-radius:9px;letter-spacing:-.01em;
   }
   .scopebar .st-head .copybtn.done{background:var(--paid-bg);border-color:var(--paid);color:var(--paid);}
+  @media (max-width:860px){
+    .scopebar .st-grid.exp5{grid-template-columns:repeat(2,1fr);}
+    .scopebar .st-grid.exp5 .st-cell:last-child{grid-column:span 2;}
+  }
   @media (max-width:520px){
     .scopebar .st-grid{grid-template-columns:repeat(2,1fr);}
     /* 폰에서는 경비 칸이 붙어도 2열(4+2 가 아니라 2×3)로 접는다. */
@@ -1926,12 +1933,16 @@
         woSum > 0 ? ('단수 절사 -' + fmtNum(woSum)) : ''));
       grid.appendChild(stCell('받은 금액 합계', fmtWon(sumOf(vis, 'received')), 'got'));
       grid.appendChild(stCell('남은 금액 합계', fmtWon(sumOf(vis, 'remaining')), 'left'));
-      // 현장경비를 적은 건이 이 범위에 있으면 — 경비 합계와 순액(받은 금액 - 현장경비)을 두 칸 더.
+      // 현장경비를 적은 건이 이 범위에 있으면 — 수금완료 탭은 경비 합계와
+      // 순액(받은 금액 - 현장경비) 두 칸, 진행중(부분수금·미수금) 탭은 경비 합계 한 칸만.
+      // (진행중 탭에는 순액을 보여 주지 않는다 — 2026-12-10 요청)
       var expSum = sumExpense(vis);
       if (expSum > 0){
-        grid.classList.add('exp');
+        grid.classList.add(state.paidView ? 'exp' : 'exp5');
         grid.appendChild(stCell('현장경비 합계', fmtWon(expSum), 'exp'));
-        grid.appendChild(stCell('순액 합계', fmtWon(sumOf(vis, 'received') - expSum), 'net'));
+        if (state.paidView){
+          grid.appendChild(stCell('순액 합계', fmtWon(sumOf(vis, 'received') - expSum), 'net'));
+        }
       }
       sub.appendChild(grid);
       box.appendChild(sub);
@@ -2160,18 +2171,21 @@
       foot.appendChild(make('span', '', '수금 ' + (p.payment_count || 0) + '건'));
       card.appendChild(foot);
 
-      // 현장경비를 적은 카드만 — 최근 수금 줄 아래에 경비·내용과 순액(받은 금액 - 경비)을 보여 준다.
+      // 현장경비를 적은 카드만 — 최근 수금 줄 아래에 경비·내용을 보여 준다.
       // 내용을 비워 두면 괄호 부분만 빼고 적는다.
+      // 순액은 수금완료 탭에서만 붙이고, 진행중(부분수금·미수금) 탭은 경비까지만 적는다(2026-12-10 요청).
       var exp = expenseOf(p);
       if (exp > 0){
         var expMemo = expenseMemoOf(p);
-        var grp = expenseGroupOf(p.name);
         var expLine = make('div', 'pc-exp');
-        expLine.appendChild(make('span', '', '현장경비 : ' + fmtWon(exp) +
-          (expMemo ? ' (' + expMemo + ')' : '') + ' → '));
-        // 공종이 둘 이상인 프로젝트는 그 카드의 받은 금액이 아니라 전체 공종 합산에서 뺀다.
-        expLine.appendChild(make('span', 'exp-net', (grp.count > 1 ? '순액(전체) : ' : '순액 : ') +
-          fmtWon(grp.net)));
+        var expHead = '현장경비 : ' + fmtWon(exp) + (expMemo ? ' (' + expMemo + ')' : '');
+        expLine.appendChild(make('span', '', state.paidView ? expHead + ' → ' : expHead));
+        if (state.paidView){
+          var grp = expenseGroupOf(p.name);
+          // 공종이 둘 이상인 프로젝트는 그 카드의 받은 금액이 아니라 전체 공종 합산에서 뺀다.
+          expLine.appendChild(make('span', 'exp-net', (grp.count > 1 ? '순액(전체) : ' : '순액 : ') +
+            fmtWon(grp.net)));
+        }
         card.appendChild(expLine);
       }
 
