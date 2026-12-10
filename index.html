@@ -205,6 +205,8 @@
   .scopebar .st-head .copybtn.done{background:var(--paid-bg);border-color:var(--paid);color:var(--paid);}
   @media (max-width:520px){
     .scopebar .st-grid{grid-template-columns:repeat(2,1fr);}
+    /* 폰에서는 경비 칸이 붙어도 2열(4+2 가 아니라 2×3)로 접는다. */
+    .scopebar .st-grid.exp{grid-template-columns:repeat(2,1fr);}
     .scopebar .st-head .copybtn{padding:5px 9px;font-size:11px;}
   }
 
