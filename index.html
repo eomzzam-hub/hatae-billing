@@ -9,7 +9,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="하태이엔텍">
-<meta name="app-build" content="20261210-3">
+<meta name="app-build" content="20261210-4">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
@@ -1943,6 +1943,7 @@
   /* ------------------------------------------------------------ 정산 복사 */
   // 프로젝트 필터로 고른 건들을 카톡에 그대로 붙일 수 있는 글로 만든다.
   // (프로젝트명 헤더 · 거래처 · 건별 공종/단가×물량/VAT포함/수금/잔액 · 합계 네 줄)
+  // 합계는 합계 금액·VAT포함 합계·받은 금액·남은 금액 네 줄만 — 현장경비·순액은 넣지 않는다.
   function settlementText(vis){
     var lines = [];
     lines.push('[하태이엔텍 정산 내역 · ' + (state.project || '') + ']');
@@ -1979,12 +1980,8 @@
     lines.push('합계 금액: ' + fmtWon(sumOf(vis, 'total')));
     lines.push('VAT포함 합계: ' + fmtWon(sumNet(vis)));
     lines.push('받은 금액: ' + fmtWon(sumOf(vis, 'received')));
-    // 현장경비를 적은 건이 있으면 경비와 순액도 함께 — 없으면 기존 그대로 네 줄.
-    var expSum = sumExpense(vis);
-    if (expSum > 0){
-      lines.push('현장경비: ' + fmtWon(expSum));
-      lines.push('순액: ' + fmtWon(sumOf(vis, 'received') - expSum));
-    }
+    // 정산 복사는 거래처에 그대로 넘기는 글이라 현장경비·순액 줄을 넣지 않는다.
+    // (경비·순액은 화면의 카드와 필터 소계에만 보인다 — 2026-12-10 요청)
     lines.push('남은 금액: ' + fmtWon(sumOf(vis, 'remaining')));
     return lines.join('\n');
   }
