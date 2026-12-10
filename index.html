@@ -9,7 +9,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="하태이엔텍">
-<meta name="app-build" content="20261210-1">
+<meta name="app-build" content="20261210-2">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
@@ -54,6 +54,8 @@
   }
   body.locked{overflow:hidden;}
   button{font-family:inherit;}
+  /* 누른 직후 바로 보이는 반응 — 저장·추가 요청이 끝날 때까지 흐리게 */
+  button.busy{opacity:.55;}
   .hide{display:none !important;}
 
   /* ---------- top bar ---------- */
@@ -1566,6 +1568,14 @@
     t.classList.remove('show');
   }
 
+  // 캐시로 먼저 그린 직후 — 최신 데이터를 받아 오는 중이라는 가벼운 표시
+  function setSyncBusy(){
+    var el = $('syncInfo');
+    if (!el) return;
+    el.textContent = '동기화 중…';
+    el.classList.remove('err');
+  }
+
   function setSync(ok){
     var el = $('syncInfo');
     if (ok){
@@ -2184,7 +2194,7 @@
       // 10초 주기·화면 복귀 새로고침의 옛 응답이 결과를 되돌리지 않게 한다.
       invalidateLoads();
       api('writeOffRound', pid).then(function(res){
-        return loadData().then(function(){
+        return afterWrite(res).then(function(){
           state.woBusy = false;
           var after = (res && res.id) ? findProject(res.id) : null;
           if (after && Number(after.remaining) <= 0) toast('단수 ' + fmtWon(left) + ' 절사 완료');
@@ -2674,7 +2684,7 @@
       x.memo = (res && typeof res.memo === 'string') ? res.memo : memo;
       pendingMemo[id] = x.memo;
       toast(memo ? '메모를 저장했습니다' : '메모를 지웠습니다');
-      return loadData();
+      return afterWrite(res);
     }, function(err){
       // 저장되지 않았으니 원래 메모로 돌리고, 입력하던 글은 입력칸에 그대로 남겨 둔다.
       delete pendingMemo[id];
@@ -2713,11 +2723,11 @@
 
     var prevChain = state.taxChain[id] || Promise.resolve();
     var nextChain = prevChain.catch(function(){}).then(function(){
-      return api('updatePaymentTax', payload).then(function(){
+      return api('updatePaymentTax', payload).then(function(res){
         state.taxSaving = Math.max(0, state.taxSaving - 1);
         // 그 사이 사용자가 날짜를 다시 고르거나 체크를 바꿨으면 옛 요청의 후처리는 건너뛴다.
         if (state.taxSeq[id] !== seq) return true;
-        return loadData().then(function(){
+        return afterWrite(res).then(function(){
           if (state.taxSeq[id] !== seq) return true;
           syncTaxDom(id, payload);
           toast(payload.tax_issued ? ('세금계산서 발행 ' + payload.tax_date) : '세금계산서 발행을 해제했습니다');
@@ -2797,6 +2807,12 @@
   var PIN_KEY = 'hatae_pin';
   var currentPin = '';
 
+  // 마지막으로 받은 목록을 이 기기에 남겨 둔다 — 앱을 켜면 서버 응답을 기다리지 않고 바로 그린다.
+  // 캐시는 지금 기억한 PIN 에 묶는다(PIN 이 바뀌면 그대로 버린다). 잠그거나 PIN 이 틀리면 지운다.
+  var CACHE_KEY = 'hatae_cache_v1';
+  var CACHE_MAX_AGE = 30 * 24 * 60 * 60 * 1000;   // 30일 지난 캐시는 버린다
+  var lastCacheBody = '';                          // 마지막으로 캐시에 쓴 내용(같으면 다시 쓰지 않는다)
+
   // 최초 1번만 입력하면 기기에 기억한다(localStorage). 잠금 버튼을 누르면 지운다.
   function storedPin(){
     try { return localStorage.getItem(PIN_KEY) || ''; } catch (e) { return ''; }
@@ -2807,6 +2823,56 @@
       if (pin) localStorage.setItem(PIN_KEY, pin);
       else localStorage.removeItem(PIN_KEY);
     } catch (e) {}
+  }
+
+  // PIN 을 두 번 적어 두지 않기 위한 표식 — 캐시가 지금 기억한 PIN 의 것인지만 확인한다.
+  function pinTag_(pin){
+    var s = String(pin || ''), h = 5381;
+    for (var i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+    return h.toString(36);
+  }
+
+  // 캐시 읽기 — 기억한 PIN 이 그대로이고 30일 안에 받은 것이면 목록을 돌려준다.
+  function cacheLoad(){
+    try {
+      var raw = localStorage.getItem(CACHE_KEY);
+      if (!raw) return null;
+      var box = JSON.parse(raw);
+      if (!box || !box.data || typeof box.data !== 'object') return null;
+      if (String(box.pin || '') !== pinTag_(storedPin())) return null;   // 다른 PIN 의 캐시
+      if (Date.now() - (Number(box.t) || 0) > CACHE_MAX_AGE) return null;
+      return box.data;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function cacheSave(data){
+    if (!data || typeof data !== 'object' || !storedPin()) return;
+    var body;
+    try { body = JSON.stringify(data); } catch (e) { return; }
+    // 10초 주기 갱신에서 달라진 게 없으면 다시 쓰지 않는다(폰에서 느려지지 않게).
+    if (body === lastCacheBody) return;
+    try {
+      localStorage.setItem(CACHE_KEY, '{"pin":"' + pinTag_(storedPin()) + '","t":' + Date.now() + ',"data":' + body + '}');
+      lastCacheBody = body;
+    } catch (e) {
+      // 저장 공간이 모자라면 캐시를 포기한다(화면은 서버 응답으로 그대로 뜬다).
+      lastCacheBody = '';
+      try { localStorage.removeItem(CACHE_KEY); } catch (e2) {}
+    }
+  }
+
+  function cacheClear(){
+    lastCacheBody = '';
+    try { localStorage.removeItem(CACHE_KEY); } catch (e) {}
+  }
+
+  // 기억한 PIN 을 잊는다 — 캐시도 함께 지워 잠금 화면 뒤에 옛 목록이 남지 않게 한다.
+  function forgetPin(){
+    currentPin = '';
+    savePin('');
+    cacheClear();
   }
 
   function isLocked(){
@@ -2947,9 +3013,20 @@
       if (!myUser()) openPick();
       return true;
     }).catch(function(err){
-      currentPin = '';
-      savePin('');
-      setLockMsg((err && err.code === 'PIN_INVALID')
+      var invalid = (err && err.code === 'PIN_INVALID');
+      // 잠금 화면에서 입력한 경우나 PIN 이 틀린 경우에는 기억한 PIN·캐시를 지운다.
+      if (invalid || !quiet) forgetPin();
+      // 캐시로 이미 화면을 연 상태의 조용한 갱신이 네트워크 때문에 실패했으면,
+      // 캐시 화면을 그대로 두고 다음 새로고침에서 다시 시도한다.
+      if (quiet && !invalid){
+        setSync(false);
+        return false;
+      }
+      if (quiet){
+        showLock('다시 잠겼습니다. 비밀번호를 입력하세요');
+        return false;
+      }
+      setLockMsg(invalid
         ? '비밀번호가 틀렸습니다'
         : ((err && err.message) || '연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요.'));
       $('lockPin').disabled = false;
@@ -2960,13 +3037,13 @@
   }
 
   function lockNow(){
-    currentPin = '';
-    savePin('');
+    forgetPin();
     showLock();
     setTimeout(function(){ try { $('lockPin').focus(); } catch (e) {} }, 150);
   }
 
-  function applyData(j){
+  // opts.fromCache — 캐시를 그대로 그린 경우에는 다시 캐시로 쓰지 않는다.
+  function applyData(j, opts){
     if (!j || typeof j !== 'object') return;
     // 접속자 목록을 아직 안 주는 서버(이전 배포)일 때는 마지막으로 알던 값을 그대로 둔다.
     var prevOnline = (state.data && state.data.online) || [];
@@ -2975,6 +3052,7 @@
     applyPendingTax();   // 저장 중인 세금계산서 수정은 서버 응답보다 화면 값을 우선한다
     applyPendingMemo();  // 저장 중인 수금 메모도 마찬가지
     render();
+    if (!(opts && opts.fromCache)) cacheSave(state.data);   // 다음에 켤 때 바로 그릴 목록
   }
 
   // 저장이 끝나기 전의 세금계산서 수정 내역을 새로 받은 데이터 위에 다시 입힌다.
@@ -3047,7 +3125,10 @@
       return true;
     }).catch(function(err){
       setSync(false);
-      if (err && err.code === 'PIN_INVALID') showLock('다시 잠겼습니다. 비밀번호를 입력하세요');
+      if (err && err.code === 'PIN_INVALID'){
+        forgetPin();
+        showLock('다시 잠겼습니다. 비밀번호를 입력하세요');
+      }
       return false;
     });
   }
@@ -3088,6 +3169,21 @@
       return false;
     });
     return state.loadingPromise;
+  }
+
+  // 쓰기 응답에 최신 목록이 함께 오면(Code_gs-11) getData 를 한 번 더 부르지 않고 바로 반영한다.
+  // 구버전 서버라 data 가 없을 때만 지금처럼 loadData() 로 한 번 더 받아 온다.
+  function applyWriteData(res){
+    if (!res || !res.data || typeof res.data !== 'object') return false;
+    state.appliedGen = ++state.loadGen;   // 이미 떠 있던 getData 응답이 이 결과를 되돌리지 않게
+    applyData(res.data);
+    setSync(true);
+    return true;
+  }
+
+  function afterWrite(res){
+    if (applyWriteData(res)) return Promise.resolve(true);
+    return loadData();
   }
 
   /* ------------------------------------------------------------ 당겨서 새로고침 */
@@ -3178,6 +3274,19 @@
   }
 
   /* ------------------------------------------------------------ actions */
+  // 누른 직후 반응이 바로 보이게 — 버튼을 잠그고 흐리게 표시한다(응답이 오면 되돌린다).
+  function busyOn(btn){
+    if (!btn) return;
+    btn.disabled = true;
+    btn.classList.add('busy');
+  }
+
+  function busyOff(btn){
+    if (!btn) return;
+    btn.disabled = false;
+    btn.classList.remove('busy');
+  }
+
   function saveProject(){
     var name = $('fName').value.trim();
     if (!name){
@@ -3202,11 +3311,11 @@
       expense_memo: $('fExpenseMemo').value.trim()
     };
     var btn = $('saveBtn');
-    btn.disabled = true;
+    busyOn(btn);
     api('saveProject', body).then(function(res){
-      return loadData().then(function(){
-        if (res && res.id) state.pid = res.id;
-        if (creating) state.mode = 'edit';
+      if (res && res.id) state.pid = res.id;
+      if (creating) state.mode = 'edit';
+      return afterWrite(res).then(function(){
         if (!findProject(state.pid)){
           closeSheet();
           toast('저장했습니다');
@@ -3225,17 +3334,17 @@
     }).catch(function(err){
       toast((err && err.message) || '저장하지 못했습니다');
     }).then(function(){
-      btn.disabled = false;
+      busyOff(btn);
     });
   }
 
   function deleteProject(){
     var id = state.pid;
     if (state.mode !== 'edit' || !id) return;
-    api('deleteProject', id).then(function(){
+    api('deleteProject', id).then(function(res){
       closeSheet();
       toast('프로젝트를 삭제했습니다');
-      return loadData();
+      return afterWrite(res);
     }).catch(function(err){
       toast((err && err.message) || '삭제하지 못했습니다');
     });
@@ -3257,9 +3366,9 @@
       memo: $('pfMemo').value.trim()
     };
     var btn = $('addPayBtn');
-    btn.disabled = true;
-    api('addPayment', body).then(function(){
-      return loadData().then(function(){
+    busyOn(btn);
+    api('addPayment', body).then(function(res){
+      return afterWrite(res).then(function(){
         var p = findProject(state.pid);
         if (p){
           renderPayments(p, true);
@@ -3273,13 +3382,13 @@
     }).catch(function(err){
       toast((err && err.message) || '추가하지 못했습니다');
     }).then(function(){
-      btn.disabled = false;
+      busyOff(btn);
     });
   }
 
   function deletePayment(id){
-    api('deletePayment', id).then(function(){
-      return loadData().then(function(){
+    api('deletePayment', id).then(function(res){
+      return afterWrite(res).then(function(){
         var p = findProject(state.pid);
         if (p) renderPayments(p, false);
         toast('수금 기록을 삭제했습니다');
@@ -3517,14 +3626,25 @@
       });
     }
 
-    // 기기에 기억한 비밀번호가 있으면 바로 데이터를 불러와 메인 화면을 연다.
-    // 없거나 서버가 PIN_INVALID 로 답하면 지우고 잠금 화면에서 입력받는다.
+    // 기기에 기억한 비밀번호가 있으면 바로 메인 화면을 연다.
+    // · 마지막으로 받은 목록(캐시)이 있으면 서버 응답을 기다리지 않고 그 캐시로 먼저 그린다(상단 '동기화 중…').
+    //   최신 데이터는 뒤에서 받아 조용히 바꿔 끼운다.
+    // · 캐시가 없으면 지금처럼 응답을 기다렸다가 연다.
+    // · 서버가 PIN_INVALID 로 답하면 기억한 PIN·캐시를 지우고 잠금 화면에서 입력받는다.
     var saved = storedPin();
-    showLock(saved ? '확인 중…' : '', !!saved);
-    if (saved){
+    var cached = saved ? cacheLoad() : null;
+    if (saved && cached){
       currentPin = saved;
+      applyData(cached, { fromCache: true });
+      hideLock();
+      setSyncBusy();
+      unlock(saved, true);          // 백그라운드 갱신
+    } else if (saved){
+      currentPin = saved;
+      showLock('확인 중…', true);
       unlock(saved, true);
     } else {
+      showLock('');
       setTimeout(function(){ try { $('lockPin').focus(); } catch (e) {} }, 200);
     }
 
