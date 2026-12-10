@@ -3018,8 +3018,14 @@
       if (invalid || !quiet) forgetPin();
       // 캐시로 이미 화면을 연 상태의 조용한 갱신이 네트워크 때문에 실패했으면,
       // 캐시 화면을 그대로 두고 다음 새로고침에서 다시 시도한다.
+      // 잠금 화면이 떠 있던 것이면(캐시 없이 기다리던 중) 안내하고 직접 입력하게 둔다.
       if (quiet && !invalid){
         setSync(false);
+        if (isLocked()){
+          setLockMsg((err && err.message) || '연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요.');
+          $('lockPin').disabled = false;
+          $('lockBtn').disabled = false;
+        }
         return false;
       }
       if (quiet){
