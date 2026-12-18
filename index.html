@@ -9,7 +9,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="하태이엔텍">
-<meta name="app-build" content="20261210-5">
+<meta name="app-build" content="20261218-1">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
@@ -1165,8 +1165,8 @@
   // 서버(getData)가 목록을 주기 전에 쓰는 기본값 — Code.gs 의 WORK_TYPES / WORK_UNITS 와 같다.
   var WORK_TYPES = ['CCTV조사', '육안조사', '맨홀조사', '송연조사', '배수설비조사', '내업'];
   var WORK_UNITS = {
-    'CCTV조사': 'Km', '육안조사': 'Km', '송연조사': 'Km',
-    '맨홀조사': '개소', '배수설비조사': '가구', '내업': 'Km'
+    'CCTV조사': 'km', '육안조사': 'km', '송연조사': 'km',
+    '맨홀조사': '개소', '배수설비조사': '가구', '내업': 'km'
   };
   var VAT_RATE = 1.1;
   // 남은 금액이 이 금액(50만 원) 이하면 수금완료 — Code.gs 의 PAID_REMAIN_LIMIT 과 같은 값
@@ -1969,6 +1969,7 @@
 
     vis.forEach(function(p, n){
       var unit = p.qty_unit || workUnit(p.work_type) || '';
+      if (unit === 'Km') unit = 'km';
       var calc = totalOf(p.unit_price, p.quantity);
       var direct = (p.amount !== null && p.amount !== undefined &&
                     Math.round(Number(p.amount) || 0) !== calc);
@@ -1981,7 +1982,7 @@
                    (unit ? ' ' + unit : '') + ' = ' + fmtWon(p.total));
       }
       // 승인받은 양식 그대로 — 괄호 안 수금액은 '원' 없이, 잔액은 '원'까지 적는다.
-      lines.push('- VAT포함: ' + fmtWon(netVatOf(p)) + ' (수금 ' + fmtNum(p.received) +
+      lines.push('- VAT포함: ' + fmtWon(netVatOf(p)) + ' (기수금 ' + fmtNum(p.received) +
                  ' / 잔액 ' + fmtWon(p.remaining) + ')');
       if (n < vis.length - 1) lines.push('');
     });
@@ -1993,7 +1994,14 @@
     lines.push('받은 금액: ' + fmtWon(sumOf(vis, 'received')));
     // 정산 복사는 거래처에 그대로 넘기는 글이라 현장경비·순액 줄을 넣지 않는다.
     // (경비·순액은 화면의 카드와 필터 소계에만 보인다 — 2026-12-10 요청)
-    lines.push('남은 금액: ' + fmtWon(sumOf(vis, 'remaining')));
+    var remain = sumOf(vis, 'remaining');
+    lines.push('남은 금액: ' + fmtWon(remain));
+    // 남은 금액이 만 원 단위로 딱 떨어지지 않으면 끝전을 절사한 입금액을 안내한다.
+    var trunc = Math.floor(remain / 10000) * 10000;
+    if (remain > 0 && trunc > 0 && trunc !== remain){
+      lines.push('');
+      lines.push('끝전 절사하여 ' + fmtWon(trunc) + ' 입금 부탁드립니다');
+    }
     return lines.join('\n');
   }
 
