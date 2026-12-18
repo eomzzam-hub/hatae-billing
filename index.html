@@ -9,7 +9,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="하태이엔텍">
-<meta name="app-build" content="20261218-1">
+<meta name="app-build" content="20261218-2">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
@@ -1981,8 +1981,8 @@
         lines.push('- 단가×물량: ' + fmtWon(p.unit_price) + ' × ' + fmtQty(p.quantity) +
                    (unit ? ' ' + unit : '') + ' = ' + fmtWon(p.total));
       }
-      // 승인받은 양식 그대로 — 괄호 안 수금액은 '원' 없이, 잔액은 '원'까지 적는다.
-      lines.push('- VAT포함: ' + fmtWon(netVatOf(p)) + ' (기수금 ' + fmtNum(p.received) +
+      // 승인받은 양식 그대로 — 괄호 안 수금액('기수금')과 잔액 모두 '원'까지 적는다.
+      lines.push('- VAT포함: ' + fmtWon(netVatOf(p)) + ' (기수금 ' + fmtWon(p.received) +
                  ' / 잔액 ' + fmtWon(p.remaining) + ')');
       if (n < vis.length - 1) lines.push('');
     });
